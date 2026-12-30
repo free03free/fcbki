@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/utils/video_block.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -72,6 +73,9 @@ class _HomePageState extends ConsumerState<MessengerPage> {
         NavigationDelegate(
           onNavigationRequest: onNavigationRequest,
           onPageStarted: (String url) async {
+            if (videosBlocked()) {
+              unawaited(_controller.runJavaScript(kBlockVideosScript));
+            }
             //the delegate outlives this State: the route pops while loads are
             //still in flight, and context/ref are unusable once that happens
             if (!mounted) return;
@@ -108,10 +112,16 @@ class _HomePageState extends ConsumerState<MessengerPage> {
             await _androidController?.setTextZoom(PrefController.getTextZoom());
           },
           onPageFinished: (String url) async {
+            if (videosBlocked()) {
+              unawaited(_controller.runJavaScript(kBlockVideosScript));
+            }
             await runJs();
             if (kDebugMode) debugPrint(url);
           },
           onProgress: (int progress) {
+            if (videosBlocked()) {
+              unawaited(_controller.runJavaScript(kBlockVideosScript));
+            }
             if (!mounted) return;
 
             setState(() {
@@ -128,7 +138,7 @@ class _HomePageState extends ConsumerState<MessengerPage> {
 
       androidController
         //let videos and voice clips play with sound on the first tap
-        ..setMediaPlaybackRequiresUserGesture(false)
+        ..setMediaPlaybackRequiresUserGesture(videosBlocked())
         ..setTextZoom(PrefController.getTextZoom())
         ..setOnShowFileSelector(handleFileChooser)
         ..setGeolocationPermissionsPromptCallbacks(

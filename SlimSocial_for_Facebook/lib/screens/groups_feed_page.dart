@@ -1,8 +1,13 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
+import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
+import 'package:slimsocial_for_facebook/screens/home_page.dart';
+import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 const _sourcesKey = 'groups_sources';
@@ -13,7 +18,7 @@ const _extract = r'''
   var out=[];
   document.querySelectorAll('div[role="feed"] > div').forEach(function(p){
     var a=p.querySelector('h2 a, h3 a, h4 a, h2 strong, h3 strong');
-    if(!a) return;
+    if(!a || /اقتراحات قد تعجبك|Suggested for you/i.test(p.innerText)) return;
     var m=p.querySelector('[data-ad-preview="message"],[data-ad-comet-preview="message"]');
     var img=Array.from(p.querySelectorAll('img')).find(function(i){return i.width>200&&i.src.indexOf('https')==0;});
     var l=p.querySelector('a[href*="/posts/"],a[href*="/permalink/"]');
@@ -61,7 +66,11 @@ WebViewController _browser() => WebViewController()
   );
 
 class GroupsFeedPage extends StatefulWidget {
-  const GroupsFeedPage({super.key});
+  const GroupsFeedPage({this.kid = false, super.key});
+
+  /// Read-only: nothing opens, nothing can be added, leaving needs the PIN.
+  final bool kid;
+
 
   @override
   State<GroupsFeedPage> createState() => _GroupsFeedPageState();
@@ -198,18 +207,40 @@ class _GroupsFeedPageState extends State<GroupsFeedPage> {
     final shown = _posts
         .where((p) => _filter == null || p['group'] == _filter)
         .where((p) => '${p['author']} ${p['text']}'.contains(_query))
+        .where(
+          (p) => !hideList().any(
+            (h) =>
+                h['all'] == true &&
+                '${p['author']} ${p['text']}'.contains(h['t'] as String),
+          ),
+        )
         .toList();
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('مجموعاتي'),
+          automaticallyImplyLeading: !widget.kid,
           actions: [
+            if (widget.kid)
+              IconButton(
+                tooltip: 'خروج ولي الأمر',
+                icon: const Icon(Icons.lock),
+                onPressed: () async {
+                  if (!await unlockSettingsIfNeeded(context)) return;
+                  await sp.setBool('kid_mode', false);
+                  if (!context.mounted) return;
+                  await Navigator.of(context).pushReplacement(
+                    MaterialPageRoute<void>(builder: (_) => const HomePage()),
+                  );
+                },
+              ),
             IconButton(
               tooltip: 'تحديث',
               icon: const Icon(Icons.refresh),
               onPressed: _status == null ? _refresh : null,
             ),
+            if (!widget.kid)
             IconButton(
               tooltip: 'إضافة مجموعة',
               icon: const Icon(Icons.add),
@@ -249,7 +280,7 @@ class _GroupsFeedPageState extends State<GroupsFeedPage> {
                             onSelected: (on) => setState(
                               () => _filter = on ? s['name'] as String : null,
                             ),
-                            onDeleted: _status == null
+                            onDeleted: _status == null && !widget.kid
                                 ? () => _remove(s['name'] as String)
                                 : null,
                           ),
@@ -262,7 +293,15 @@ class _GroupsFeedPageState extends State<GroupsFeedPage> {
                             )
                           : ListView.builder(
                               itemCount: shown.length,
-                              itemBuilder: (context, i) => _card(shown[i]),
+                              // Follows the text size chosen in Settings.
+                              itemBuilder: (context, i) => MediaQuery(
+                                data: MediaQuery.of(context).copyWith(
+                                  textScaler: TextScaler.linear(
+                                    PrefController.getTextZoom() / 100,
+                                  ),
+                                ),
+                                child: _card(shown[i]),
+                              ),
                             ),
                     ),
                   ],
@@ -278,18 +317,16 @@ class _GroupsFeedPageState extends State<GroupsFeedPage> {
   Widget _card(Map<String, dynamic> p) => Card(
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: InkWell(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute<void>(
-              builder: (_) => Scaffold(
-                appBar: AppBar(title: Text(p['group'] as String)),
-                body: WebViewWidget(
-                  controller: _browser()
-                    ..loadRequest(Uri.parse(p['url'] as String)),
-                ),
-              ),
-            ),
-          ),
+          // Opens in the app's own feed page so every setting applies.
+          onTap: widget.kid ? null : () {
+            ProviderScope.containerOf(context)
+                .read(fbWebViewProvider.notifier)
+                .updateUrl(p['url'] as String);
+            Navigator.push(
+              context,
+              MaterialPageRoute<void>(builder: (_) => const HomePage()),
+            );
+          },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [

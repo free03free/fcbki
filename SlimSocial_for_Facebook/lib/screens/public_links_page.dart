@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -105,7 +106,25 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('public_links'.tr().capitalize())),
+      appBar: AppBar(
+        title: Text('public_links'.tr().capitalize()),
+        actions: [
+          IconButton(
+            tooltip: 'مجموعاتي',
+            icon: const Icon(Icons.groups),
+            onPressed: () => Navigator.of(context).pushNamed('/groups'),
+          ),
+          IconButton(
+            tooltip: 'settings'.tr(),
+            icon: const Icon(Icons.settings),
+            onPressed: () async {
+              if (await unlockSettingsIfNeeded(context) && context.mounted) {
+                await Navigator.of(context).pushNamed('/settings');
+              }
+            },
+          ),
+        ],
+      ),
       floatingActionButton: FloatingActionButton(
         onPressed: _addLink,
         child: const Icon(Icons.add),

@@ -550,6 +550,7 @@ String adFilterScript({
   // equal to anything and the exact-match tier is dead on arrival.
   function clean(text) {
     return text
+      .replace(/[\\u064B-\\u065F\\u0670\\u0640]/g, '')
       .replace(/[\\uE000-\\uF8FF]/g, '')
       .replace(/[\\uDB80-\\uDBFF][\\uDC00-\\uDFFF]/g, '')
       .replace(/[\\u200E\\u200F\\u202A-\\u202E\\u2066-\\u2069]/g, '')

@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'dart:async';
 
 import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
@@ -185,7 +186,9 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
       themeMode: _themeMode,
       // The "advanced interface" setting picks the cold-start screen: the
       // original feed, or a named list of public links first (#SLIMSOCIAL-UI).
-      home: PrefController.usesAdvancedInterface()
+      home: (sp.getBool('kid_mode') ?? false)
+          ? const KidPage()
+          : PrefController.usesAdvancedInterface()
           ? const PublicLinksPage()
           : const HomePage(),
       routes: {

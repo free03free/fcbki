@@ -1,3 +1,8 @@
+import 'package:slimsocial_for_facebook/screens/kid_page.dart';
+import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
+import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
+import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
+import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -331,6 +336,63 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       sp.getBool(SpKeys.hidePeopleYouMayKnow) ?? false,
                   leading: const Icon(Icons.person_off_outlined),
                   title: Text('hide_people_you_may_know'.tr()),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('block_external', value);
+                    });
+                  },
+                  initialValue: sp.getBool('block_external') ?? false,
+                  leading: const Icon(Icons.link_off),
+                  title: const Text('حجب الروابط خارج فيسبوك'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) async {
+                    if (!SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    await sp.setBool('kid_mode', true);
+                    if (!context.mounted) return;
+                    await Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const KidPage(),
+                      ),
+                      (route) => false,
+                    );
+                  },
+                  leading: const Icon(Icons.child_care),
+                  title: const Text('تشغيل وضع الطفل'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const ControlCenterPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.tune),
+                  title: const Text('مركز التحكم'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const HideListPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('قائمة الإخفاء'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(kHideSuggestionsKey, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: sp.getBool(kHideSuggestionsKey) ?? true,
+                  leading: const Icon(Icons.group_off_outlined),
+                  title: const Text('إخفاء اقتراحات المجموعات'),
                 ),
                 SettingsTile.switchTile(
                   onToggle: (value) {

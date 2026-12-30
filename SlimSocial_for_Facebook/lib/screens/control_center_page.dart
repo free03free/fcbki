@@ -1,0 +1,105 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:slimsocial_for_facebook/main.dart';
+
+const _page = {
+  'likes': 'أزرار الإعجاب',
+  'comments': 'التعليقات وأزرارها',
+  'share': 'أزرار المشاركة',
+  'stories': 'القصص',
+  'composer': 'مربع كتابة منشور',
+  'images': 'صور المنشورات',
+  'tabs': 'شريط أقسام فيسبوك',
+};
+
+const _app = {
+  'home': 'زر الرئيسية',
+  'title': 'اسم التطبيق',
+  'top': 'القائمة: إلى الأعلى',
+  'refresh': 'القائمة: تحديث',
+  'share_url': 'القائمة: مشاركة الرابط',
+  'groups': 'القائمة: مجموعاتي',
+  'support': 'القائمة: الدعم',
+  'reset': 'القائمة: إعادة ضبط',
+  'exit': 'القائمة: خروج',
+};
+
+bool isHidden(String key) => sp.getBool('cc_$key') ?? false;
+
+/// Null when nothing on the page is switched off.
+String? controlScript() {
+  final on = _page.keys.where(isHidden).toList();
+  if (on.isEmpty) return null;
+  return '''
+(function(){
+  if(window.slimControl) return;
+  window.slimControl=true;
+  var on=${jsonEncode(on)};
+  var words={likes:['أعجبني','إعجاب','like'],comments:['تعليق','التعليق','comment'],
+    share:['مشاركة','share'],stories:['قصة','القصة','القصص','story','stories','create story'],
+    composer:['بم تفكر','بمَ تفكر',"what's on your mind",'create a post']};
+  var css='';
+  if(on.indexOf('images')>=0) css+='div[data-tracking-duration-id] img,div[role="article"] img{visibility:hidden!important}';
+  if(on.indexOf('tabs')>=0) css+='[role="tablist"],[role="tab"]{display:none!important}';
+  var s=document.createElement('style'); s.textContent=css; document.head.appendChild(s);
+  function run(){
+    document.querySelectorAll('[aria-label]').forEach(function(e){
+      var a=e.getAttribute('aria-label').trim().toLowerCase();
+      on.forEach(function(k){
+        (words[k]||[]).forEach(function(w){
+          if(a===w||a.indexOf(w+' ')===0||a.indexOf(w+',')===0||a.indexOf(w+'،')===0)
+            e.style.setProperty('display','none','important');
+        });
+      });
+    });
+  }
+  var t;
+  new MutationObserver(function(){
+    if(!t) t=setTimeout(function(){t=0;run();},300);
+  }).observe(document.documentElement,{childList:true,subtree:true});
+  run();
+})();
+''';
+}
+
+class ControlCenterPage extends StatefulWidget {
+  const ControlCenterPage({super.key});
+
+  @override
+  State<ControlCenterPage> createState() => _ControlCenterPageState();
+}
+
+class _ControlCenterPageState extends State<ControlCenterPage> {
+  List<Widget> _section(String title, Map<String, String> items) => [
+        ListTile(
+          title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        ),
+        for (final e in items.entries)
+          SwitchListTile(
+            title: Text(e.value),
+            value: isHidden(e.key),
+            onChanged: (v) async {
+              await sp.setBool('cc_${e.key}', v);
+              if (mounted) setState(() {});
+            },
+          ),
+      ];
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+        textDirection: TextDirection.rtl,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('مركز التحكم')),
+          body: ListView(
+            children: [
+              const ListTile(
+                subtitle: Text('فعّل المفتاح للإخفاء، ثم أعد تشغيل التطبيق.'),
+              ),
+              ..._section('عناصر فيسبوك', _page),
+              ..._section('أزرار التطبيق', _app),
+            ],
+          ),
+        ),
+      );
+}

@@ -1,3 +1,5 @@
+import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/consts.dart';
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -15,6 +17,15 @@ import 'package:slimsocial_for_facebook/utils/download_request.dart';
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
 Future<void> launchInAppUrl(BuildContext context, String url) async {
+  // Every link leaving the app's pages comes through here.
+  final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+  final isFacebook = [...kPermittedHostnamesFb, ...kPermittedHostnamesMessenger]
+      .any((h) => host == h || host.endsWith('.$h'));
+  if ((sp.getBool('block_external') ?? false) && !isFacebook) {
+    showToast('الرابط الخارجي محجوب');
+    return;
+  }
+
   try {
     if (PrefController.usesSystemBrowser()) {
       await url_launcher.launchUrl(

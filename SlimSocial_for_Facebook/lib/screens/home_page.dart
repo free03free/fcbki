@@ -1,6 +1,10 @@
+import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
+import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
+import 'package:slimsocial_for_facebook/utils/video_block.dart';
 import 'dart:async';
 import 'dart:io';
 
+import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -174,6 +178,13 @@ class _HomePageState extends ConsumerState<HomePage> {
           onNavigationRequest: onNavigationRequest,
           onWebResourceError: onWebResourceError,
           onPageStarted: (String url) async {
+            unawaited(
+              _androidController
+                  ?.setMediaPlaybackRequiresUserGesture(videosBlocked()),
+            );
+            if (videosBlocked()) {
+              unawaited(_controller.runJavaScript(kBlockVideosScript));
+            }
             //the controller outlives this State: its callbacks keep firing for
             //a load already in flight after the widget is gone, and setState
             //then dereferences a null element and takes the app down with it.
@@ -271,6 +282,9 @@ class _HomePageState extends ConsumerState<HomePage> {
             await _androidController?.setTextZoom(PrefController.getTextZoom());
           },
           onPageFinished: (String url) async {
+            if (videosBlocked()) {
+              unawaited(_controller.runJavaScript(kBlockVideosScript));
+            }
             if (!mounted) return;
             //asked before anything is awaited: a navigation starting while
             //runJs is outstanding belongs to the next page, and it would clear
@@ -308,6 +322,9 @@ class _HomePageState extends ConsumerState<HomePage> {
             }
           },
           onProgress: (int progress) {
+            if (videosBlocked()) {
+              unawaited(_controller.runJavaScript(kBlockVideosScript));
+            }
             if (!mounted) return;
             setState(() {
               isLoading = progress < 100;
@@ -333,11 +350,15 @@ class _HomePageState extends ConsumerState<HomePage> {
         //videos and reels are muted until the page sees a "user gesture", and
         //the gesture the webview recognises is not the one that starts the
         //video: without this the first taps only toggle the sound off again
-        ..setMediaPlaybackRequiresUserGesture(false)
+        ..setMediaPlaybackRequiresUserGesture(videosBlocked())
         ..setTextZoom(PrefController.getTextZoom())
         ..setCustomWidgetCallbacks(
           onShowCustomWidget:
               (Widget widget, OnHideCustomWidgetCallback callback) {
+            if (videosBlocked()) {
+              callback();
+              return;
+            }
             // Handle the full screen videos
             Navigator.of(context).push(
               MaterialPageRoute<void>(
@@ -713,7 +734,8 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     return Scaffold(
       appBar: AppBar(
-        leading: IconButton(
+        automaticallyImplyLeading: false,
+        leading: isHidden('home') ? null : IconButton(
           onPressed: () {
             //_controller?.loadUrl(PrefController.getHomePage());
             ref
@@ -724,7 +746,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         ),
         centerTitle: true,
         title: GestureDetector(
-          child: const Text('SlimSocial'),
+          child: Text(isHidden('title') ? '' : 'SlimSocial'),
           onTap: () => _controller.scrollTo(0, 0),
         ),
         backgroundColor: CustomCss.darkThemeCss.isEnabled()
@@ -885,7 +907,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                   title: Text("exit".tr().capitalize()),
                 ),
               ),
-            ],
+            ].where((e) => !isHidden('${e.value}')).toList(),
           ),
         ],
       ),
@@ -1059,6 +1081,29 @@ class _HomePageState extends ConsumerState<HomePage> {
 
     // Runs after injectCss so the generated sheet lands last and wins the ties.
     await injectDarkTheme();
+
+    if (sp.getBool(kHideSuggestionsKey) ?? true) {
+      await runIsolatedJs(
+        'suggestions filter',
+        () => _controller.runJavaScript(kHideSuggestionsScript),
+      );
+    }
+
+    final hideNames = hideListScript();
+    if (hideNames != null) {
+      await runIsolatedJs(
+        'hide list',
+        () => _controller.runJavaScript(hideNames),
+      );
+    }
+
+    final control = controlScript();
+    if (control != null) {
+      await runIsolatedJs(
+        'control center',
+        () => _controller.runJavaScript(control),
+      );
+    }
 
     // One DOM walk serves both: the filter is injected when either setting
     // wants it, and each half is switched on independently inside the script.
