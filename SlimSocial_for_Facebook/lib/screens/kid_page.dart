@@ -370,8 +370,9 @@ class _KidPageState extends State<KidPage> {
             _reveal(const Duration(milliseconds: 1200));
           },
         ),
-      )
-      ..loadRequest(Uri.parse(_start));
+      );
+    // A blocked address is never loaded.
+    if (!_blocked) _web.loadRequest(Uri.parse(_start));
     final platform = _web.platform;
     if (platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(_noVideo);
@@ -541,15 +542,76 @@ class _KidPageState extends State<KidPage> {
     if (mounted) setState(() => _viewing = false);
   }
 
+  /// Parent option: no home feed and no address outside the saved list.
+  bool get _onlySaved => sp.getBool('kid_only_saved') ?? false;
+
+  bool get _blocked =>
+      _onlySaved &&
+      !_places.any(
+        (l) => Uri.parse(l.url).replace(scheme: 'https') == Uri.parse(_start),
+      );
+
+  Future<void> _toggleOnlySaved() async {
+    if (!await unlockSettingsIfNeeded(context)) return;
+    final on = !_onlySaved;
+    await sp.setBool('kid_only_saved', on);
+    if (!mounted) return;
+    showToast(on ? 'مجموعاتي وصفحاتي فقط' : 'أُلغي حصر المجموعات');
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => const KidPage()),
+    );
+  }
+
+  Widget _savedOnly() => Scaffold(
+        appBar: AppBar(
+          title: const Text('مجموعاتي وصفحاتي'),
+          actions: [
+            IconButton(
+              tooltip: 'إلغاء الحصر',
+              icon: const Icon(Icons.shield),
+              onPressed: _toggleOnlySaved,
+            ),
+            IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
+          ],
+        ),
+        body: ListView(
+          children: [
+            if (_places.isEmpty)
+              const ListTile(title: Text('لا توجد مجموعات أو صفحات محفوظة')),
+            for (final link in _places)
+              ListTile(
+                title: Text(link.displayName()),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => KidPage(
+                      url: Uri.parse(link.url)
+                          .replace(scheme: 'https')
+                          .toString(),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  bool get _groupsAndPages =>
+      _onlySaved ||
+      (sp.getBool('kid_groups') ?? false) ||
+      (sp.getBool('kid_public_links') ?? false);
+
   /// The saved groups and pages the parent allowed in kid mode: the only
   /// places the child can move to from here.
   List<NamedFbLink> get _places => [
-        if (sp.getBool('kid_groups') ?? false) ...PrefController.getGroupLinks(),
-        if (sp.getBool('kid_public_links') ?? false)
-          ...PrefController.getCustomPublicLinks(),
+        // Groups and Facebook pages go together: either switch allows both.
+        if (_groupsAndPages) ...PrefController.getGroupLinks(),
+        if (_groupsAndPages) ...PrefController.getCustomPublicLinks(),
       ].where((link) {
         final uri = Uri.tryParse(link.url);
         return uri != null &&
+            // Other sites still need their own switch.
+            (_isFacebook(uri.host) ||
+                (!_onlySaved && (sp.getBool('kid_public_links') ?? false))) &&
             (uri.scheme == 'https' || uri.scheme == 'http') &&
             uri.host.isNotEmpty;
       }).toList();
@@ -592,7 +654,9 @@ class _KidPageState extends State<KidPage> {
   }
 
   @override
-  Widget build(BuildContext context) => WillPopScope(
+  Widget build(BuildContext context) => _blocked
+      ? _savedOnly()
+      : WillPopScope(
         onWillPop: () async {
           if (!_locked) return true;
           await _back();
@@ -625,6 +689,12 @@ class _KidPageState extends State<KidPage> {
                 _web.loadRequest(Uri.parse(_start));
               },
             ),
+            if (!_isLink)
+              IconButton(
+                tooltip: 'مجموعاتي وصفحاتي فقط',
+                icon: const Icon(Icons.shield_outlined),
+                onPressed: _toggleOnlySaved,
+              ),
             if (!_isLink)
               IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
           ],
