@@ -47,7 +47,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
       : PrefController.getCustomPublicLinks();
 
   String get _title =>
-      widget.groups ? 'مجموعاتي' : 'public_links'.tr().capitalize();
+      widget.groups ? 'Facebook group' : 'public_links'.tr().capitalize();
 
   void _signIn() {
     ref
