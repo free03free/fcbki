@@ -22,6 +22,17 @@ import 'package:slimsocial_for_facebook/utils/video_inline.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
+/// Pauses any video the moment it starts, while a photo is open.
+const _kPauseOnPlay = r'''
+window.slimNoPlay||(window.slimNoPlay=function(e){e.target.pause&&e.target.pause();},
+document.addEventListener('play',window.slimNoPlay,true),
+document.querySelectorAll('video').forEach(function(v){v.pause();}));''';
+
+/// Lets videos play again once the photo is closed.
+const _kAllowPlay = r'''
+window.slimNoPlay&&(document.removeEventListener('play',window.slimNoPlay,true),
+window.slimNoPlay=null);''';
+
 const _kKidScript = r'''
 window.slimKid=window.slimKid||(function(){
   var raf, box, timer, viewing=false;
@@ -189,7 +200,7 @@ class KidPage extends StatefulWidget {
   State<KidPage> createState() => _KidPageState();
 }
 
-class _KidPageState extends State<KidPage> {
+class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   late final WebViewController _web;
 
   late final String _start = widget.url ?? PrefController.getHomePage();
@@ -209,8 +220,7 @@ class _KidPageState extends State<KidPage> {
         DateTime.now().isAfter(_settleUntil) ||
         !_isSite(uri.host) ||
         !_isViewPage(uri) ||
-        uri.path.contains('login') ||
-        uri.path.contains('checkpoint')) return false;
+        _isAuth(uri.path)) return false;
     _landed = uri;
     return true;
   }
@@ -229,6 +239,10 @@ class _KidPageState extends State<KidPage> {
     _noticed = now;
     showToast(text);
   }
+
+  /// Only Facebook's own sign-in pages, not any address holding these words.
+  static bool _isAuth(String path) =>
+      RegExp(r'^/(login|checkpoint)(\.php)?(/|$)').hasMatch(path);
 
   static bool _isFacebook(String host) =>
       host == 'facebook.com' || host.endsWith('.facebook.com');
@@ -267,19 +281,26 @@ class _KidPageState extends State<KidPage> {
   /// A photo that needs a whole new page opens here, over the untouched feed.
   WebViewController? _photo;
 
-  Timer? _watch;
-
   /// The page stays covered until the blocking scripts have been applied, so
   /// hidden things never show for a moment.
   bool _shielded = true;
   Timer? _shieldTimer;
 
+  /// The page took too long: it stays covered until a refresh succeeds.
+  bool _slow = false;
+
   void _shield() {
-    // Never stays covered for good if the page does not finish.
-    _reveal(const Duration(seconds: 20));
-    if (!_shielded) setState(() => _shielded = true);
+    _shieldTimer?.cancel();
+    _shieldTimer = Timer(const Duration(seconds: 20), () {
+      if (mounted) setState(() => _slow = true);
+    });
+    setState(() {
+      _shielded = true;
+      _slow = false;
+    });
   }
 
+  /// Called only after the blocking scripts have been applied.
   void _reveal(Duration after) {
     _shieldTimer?.cancel();
     _shieldTimer = Timer(after, () {
@@ -287,13 +308,20 @@ class _KidPageState extends State<KidPage> {
     });
   }
 
+  /// The photo layer has its own cover, for the same reason.
+  bool _photoShielded = true;
+
   /// A second back press while closing would leave the feed.
   bool _closing = false;
 
   @override
   void initState() {
     super.initState();
-    _watch = Timer.periodic(const Duration(seconds: 1), (_) => _enforce());
+    // Covers the first load too, so a stalled one shows the notice.
+    _shieldTimer = Timer(const Duration(seconds: 20), () {
+      if (mounted) setState(() => _slow = true);
+    });
+    WidgetsBinding.instance.addObserver(this);
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(PrefController.getUserAgent())
@@ -312,22 +340,26 @@ class _KidPageState extends State<KidPage> {
                     _settle(uri) ||
                     // Lets the link's first load follow its redirects.
                     (_isLink && _landed == null) ||
-                    uri.path.contains('login') ||
-                    uri.path.contains('checkpoint'));
+                    _isAuth(uri.path));
             if (allowed) {
               if (_viewing && _isHome(uri) && mounted) {
                 setState(() => _viewing = false);
+                unawaited(_run(_kAllowPlay, _web));
               }
               return NavigationDecision.navigate;
             }
             if (r.isMainFrame) _notice('مُنعت صفحة: ${uri.path}');
-            if (_viewing && mounted) setState(() => _viewing = false);
+            if (_viewing && mounted) {
+              setState(() => _viewing = false);
+              unawaited(_run(_kAllowPlay, _web));
+              unawaited(_enforce());
+            }
             return NavigationDecision.prevent;
           },
           onPageStarted: (_) {
             _settleUntil = DateTime.now().add(const Duration(seconds: 20));
             if (mounted) _shield();
-            _blockVideos();
+            _blockVideos(_web);
           },
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
@@ -338,8 +370,7 @@ class _KidPageState extends State<KidPage> {
             if (_viewing && (path == '/' || _isViewPage(uri))) return;
             if (path.isEmpty ||
                 _isHome(uri) ||
-                path.contains('login') ||
-                path.contains('checkpoint') ||
+                _isAuth(path) ||
                 _settle(uri)) return;
             _notice('أُغلقت صفحة: $path');
             _web.loadRequest(Uri.parse(_start));
@@ -350,25 +381,13 @@ class _KidPageState extends State<KidPage> {
               _landed ??= Uri.tryParse(url);
               unawaited(LinkIcons.capture(_web, widget.url!));
             }
-            await _blockVideos();
+            await _blockVideos(_web);
             if (!_noVideo) {
-              await _run('$kInlineVideoScript;window.slimVideo.strict();');
+              await _run('$kInlineVideoScript;window.slimVideo.strict();', _web);
             }
-            await _run(kHideSuggestionsScript);
-            await _run(
-              adFilterScript(
-                placeholderText: 'ad_removed'.tr(),
-                extraLabels: ['sponsored_keyword_fb'.tr()],
-              ),
-            );
-            await _run(CustomJs.removeAdsObserver);
-            await _run(blockedWordsScript(PrefController.getHomePage()));
-            await _run(storiesBlockScript(PrefController.getHomePage()));
-            await _run(hideListScript());
-            await _run(controlScript());
-            await _run('$_kKidScript;window.slimKid.banner();');
-            await _paint();
+            await _applyFilters(_web);
             _reveal(const Duration(milliseconds: 1200));
+            await _enforce();
           },
         ),
       );
@@ -383,18 +402,40 @@ class _KidPageState extends State<KidPage> {
   /// Off unless the parent turns it on; "hide videos" still wins.
   bool get _noVideo => !(sp.getBool('kid_video') ?? false) || videosBlocked();
 
-  Future<void> _blockVideos() async {
-    if (_noVideo) await _run(kBlockVideosScript);
+  Future<void> _blockVideos(WebViewController view) async {
+    if (_noVideo) await _run(kBlockVideosScript, view);
   }
 
+  /// Everything that hides content, for the feed and the photo layer alike.
+  Future<void> _applyFilters(WebViewController view) async {
+    for (final js in [
+      if (view != _web) _kPauseOnPlay,
+      kHideSuggestionsScript,
+      adFilterScript(
+        placeholderText: 'ad_removed'.tr(),
+        extraLabels: ['sponsored_keyword_fb'.tr()],
+      ),
+      CustomJs.removeAdsObserver,
+      blockedWordsScript(PrefController.getHomePage()),
+      storiesBlockScript(PrefController.getHomePage()),
+      hideListScript(),
+      controlScript(),
+      '$_kKidScript;window.slimKid.banner();',
+    ]) {
+      await _run(js, view);
+    }
+  }
+
+  /// Checks once when the app returns, for changes made while it was away.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_enforce());
+  }
+
+  /// Runs on events only (address change, load end, resume), never on a timer.
   Future<void> _enforce() async {
     if (!_inFront || (_isLink && _landed == null)) return;
     final view = _photo ?? _web;
-    // Only photos are meant to be open here: nothing may play in a viewer.
-    if (_viewing) {
-      await _run("document.querySelectorAll('video').forEach("
-          'function(v){v.pause();});');
-    }
     final uri = Uri.tryParse(await view.currentUrl() ?? '');
     if (!mounted || uri == null || uri.host.isEmpty) return;
     final facebook = _isSite(uri.host);
@@ -402,8 +443,7 @@ class _KidPageState extends State<KidPage> {
     final allowed = facebook &&
         (path.isEmpty ||
             _isHome(uri) ||
-            path.contains('login') ||
-            path.contains('checkpoint') ||
+            _isAuth(path) ||
             (_viewing && (path == '/' || _isViewPage(uri))));
     if (allowed || _settle(uri)) return;
     _notice('أُغلقت صفحة: $path');
@@ -417,7 +457,7 @@ class _KidPageState extends State<KidPage> {
 
   @override
   void dispose() {
-    _watch?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     _shieldTimer?.cancel();
     super.dispose();
   }
@@ -431,7 +471,8 @@ class _KidPageState extends State<KidPage> {
       !RegExp(r'^/(reels?|watch|stories)(/|$)|/videos/').hasMatch(uri.path);
 
   void _openOver(Uri uri) {
-    final view = WebViewController()
+    late final WebViewController view;
+    view = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(PrefController.getUserAgent())
       ..setNavigationDelegate(
@@ -444,6 +485,8 @@ class _KidPageState extends State<KidPage> {
                 _photo = null;
                 _viewing = false;
               });
+              unawaited(_run(_kAllowPlay, _web));
+              unawaited(_enforce());
               return NavigationDecision.prevent;
             }
             return next.scheme == 'https' &&
@@ -452,19 +495,37 @@ class _KidPageState extends State<KidPage> {
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent;
           },
-          onPageStarted: (_) => _blockVideos(),
-          onPageFinished: (_) =>
-              _run(blockedWordsScript(PrefController.getHomePage())),
+          onUrlChange: (_) => unawaited(_enforce()),
+          onPageStarted: (_) {
+            if (mounted) setState(() => _photoShielded = true);
+            _blockVideos(view);
+          },
+          onPageFinished: (_) async {
+            await _blockVideos(view);
+            await _applyFilters(view);
+            await Future<void>.delayed(const Duration(milliseconds: 600));
+            if (mounted && _photo == view) {
+              setState(() => _photoShielded = false);
+              await _enforce();
+            }
+          },
         ),
       )
       ..loadRequest(uri);
-    setState(() => _photo = view);
+    final platform = view.platform;
+    if (platform is AndroidWebViewController) {
+      platform.setMediaPlaybackRequiresUserGesture(true);
+    }
+    setState(() {
+      _photoShielded = true;
+      _photo = view;
+    });
   }
 
-  Future<void> _run(String? js) async {
+  Future<void> _run(String? js, [WebViewController? view]) async {
     if (js == null) return;
     try {
-      await (_photo ?? _web).runJavaScript(js);
+      await (view ?? _photo ?? _web).runJavaScript(js);
     } catch (e) {
       debugPrint('kid page: $e');
     }
@@ -499,6 +560,7 @@ class _KidPageState extends State<KidPage> {
       }
     }
     setState(() => _viewing = true);
+    await _run(_kPauseOnPlay, _web);
     var opened = false;
     try {
       final result = await _web.runJavaScriptReturningResult(
@@ -510,6 +572,7 @@ class _KidPageState extends State<KidPage> {
     }
     if (!opened && mounted) {
       setState(() => _viewing = false);
+      await _run(_kAllowPlay, _web);
       _scroll('more($x,$y,$width)');
     }
   }
@@ -526,6 +589,8 @@ class _KidPageState extends State<KidPage> {
         _photo = null;
         _viewing = false;
       });
+      await _run(_kAllowPlay, _web);
+      await _enforce();
       return;
     }
     if (_closing) return;
@@ -540,32 +605,13 @@ class _KidPageState extends State<KidPage> {
       if (uri.path.isEmpty || _isHome(uri)) break;
     }
     _closing = false;
-    if (mounted) setState(() => _viewing = false);
+    if (!mounted) return;
+    setState(() => _viewing = false);
+    await _run(_kAllowPlay, _web);
+    await _enforce();
   }
 
   /// Parent option: no home feed and no address outside the saved list.
-  Future<void> _paint() async {
-    final path = _isLink ? Uri.parse(_start).path : '';
-    final key = !_isLink
-        ? 'bg_app'
-        : path.startsWith('/groups')
-            ? 'bg_group'
-            : 'bg_page';
-    final color = _background(key);
-    if (color == null) return;
-    final rgb = '#${(color.value & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}';
-    await _run('($_kPaintScript)("$rgb")');
-  }
-
-  Future<void> _openBackgrounds() async {
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const BackgroundsPage()),
-    );
-    if (!mounted) return;
-    setState(() {});
-    if (!_blocked) await _web.reload();
-  }
-
   bool get _onlySaved => sp.getBool('kid_only_saved') ?? false;
 
   bool get _blocked =>
@@ -581,20 +627,19 @@ class _KidPageState extends State<KidPage> {
     if (!mounted) return;
     showToast(on ? 'مجموعاتي وصفحاتي فقط' : 'أُلغي حصر المجموعات');
     await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const KidPage()),
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'kid'),
+        builder: (_) => const KidPage(),
+      ),
     );
   }
 
-  Widget _savedOnly() => Scaffold(
-        backgroundColor: _background('bg_groups'),
+  Widget _savedOnly() => WillPopScope(
+        onWillPop: () async => _isLink,
+        child: Scaffold(
         appBar: AppBar(
           title: const Text('مجموعاتي وصفحاتي'),
           actions: [
-            IconButton(
-              tooltip: 'الخلفيات',
-              icon: const Icon(Icons.palette),
-              onPressed: _openBackgrounds,
-            ),
             IconButton(
               tooltip: 'إلغاء الحصر',
               icon: const Icon(Icons.shield),
@@ -612,6 +657,7 @@ class _KidPageState extends State<KidPage> {
                 title: Text(link.displayName()),
                 onTap: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
+                    settings: const RouteSettings(name: 'kid'),
                     builder: (_) => KidPage(
                       url: Uri.parse(link.url)
                           .replace(scheme: 'https')
@@ -621,6 +667,7 @@ class _KidPageState extends State<KidPage> {
                 ),
               ),
           ],
+        ),
         ),
       );
 
@@ -669,7 +716,10 @@ class _KidPageState extends State<KidPage> {
     );
     if (url == null || url == _start || !mounted) return;
     await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => KidPage(url: url)),
+      MaterialPageRoute<void>(
+        settings: const RouteSettings(name: 'kid'),
+        builder: (_) => KidPage(url: url),
+      ),
     );
   }
 
@@ -687,9 +737,12 @@ class _KidPageState extends State<KidPage> {
       ? _savedOnly()
       : WillPopScope(
         onWillPop: () async {
-          if (!_locked) return true;
-          await _back();
-          return false;
+          if (_locked) {
+            await _back();
+            return false;
+          }
+          // Only the lock button (with its password) leaves the kid feed.
+          return _isLink;
         },
         child: Scaffold(
         appBar: AppBar(
@@ -715,13 +768,9 @@ class _KidPageState extends State<KidPage> {
                   _playing = false;
                   _photo = null;
                 });
+                _shield();
                 _web.loadRequest(Uri.parse(_start));
               },
-            ),
-            IconButton(
-              tooltip: 'الخلفيات',
-              icon: const Icon(Icons.palette),
-              onPressed: _openBackgrounds,
             ),
             if (!_isLink)
               IconButton(
@@ -743,11 +792,15 @@ class _KidPageState extends State<KidPage> {
                   controller: _photo!,
                 ),
               ),
-            if (_shielded)
+            if (_shielded || (_photo != null && _photoShielded))
               Positioned.fill(
                 child: ColoredBox(
                   color: Theme.of(context).colorScheme.surface,
-                  child: const Center(child: CircularProgressIndicator()),
+                  child: Center(
+                    child: _shielded && _slow
+                        ? const Text('تعذّر التحميل، اضغط زر التحديث')
+                        : const CircularProgressIndicator(),
+                  ),
                 ),
               ),
             Positioned.fill(
@@ -782,87 +835,5 @@ class _KidPageState extends State<KidPage> {
           ],
         ),
       ),
-      );
-}
-
-const _kBackgrounds = <String, Color?>{
-  'الأصلية': null,
-  'رمادي': Color(0xFFE0E0E0),
-  'بيج': Color(0xFFF5ECD7),
-  'أخضر هادئ': Color(0xFFDCEBDD),
-  'أزرق هادئ': Color(0xFFDCE8F2),
-};
-
-Color? _background(String key) => _kBackgrounds[sp.getString(key)];
-
-/// Repaints Facebook's white surfaces, including ones loaded while scrolling.
-const _kPaintScript = r'''
-function (color) {
-  function paint(el) {
-    var m = getComputedStyle(el).backgroundColor.match(/[\d.]+/g);
-    if (!m || (m.length > 3 && +m[3] < 0.9)) return;
-    if (+m[0] > 235 && +m[1] > 235 && +m[2] > 235) {
-      el.style.setProperty('background-color', color, 'important');
-    }
-  }
-  function all(root) {
-    if (root.nodeType !== 1) return;
-    paint(root);
-    root.querySelectorAll('*').forEach(paint);
-  }
-  document.documentElement.style.backgroundColor = color;
-  all(document.body);
-  new MutationObserver(function (list) {
-    list.forEach(function (c) { c.addedNodes.forEach(all); });
-  }).observe(document.body, {childList: true, subtree: true});
-}
-''';
-
-/// One background for each screen.
-class BackgroundsPage extends StatefulWidget {
-  const BackgroundsPage({super.key});
-
-  @override
-  State<BackgroundsPage> createState() => _BackgroundsPageState();
-}
-
-class _BackgroundsPageState extends State<BackgroundsPage> {
-  static const _screens = {
-    'bg_app': 'خلفية التطبيق (الرئيسية)',
-    'bg_groups': 'خلفية مجموعاتي',
-    'bg_group': 'خلفية داخل المجموعة',
-    'bg_page': 'خلفية صفحة فيسبوك',
-  };
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: const Text('الخلفيات')),
-        body: ListView(
-          padding: const EdgeInsets.all(12),
-          children: [
-            for (final screen in _screens.entries) ...[
-              Text(screen.value),
-              Wrap(
-                spacing: 8,
-                children: [
-                  for (final choice in _kBackgrounds.entries)
-                    ChoiceChip(
-                      avatar: CircleAvatar(
-                        backgroundColor: choice.value ?? Colors.white,
-                      ),
-                      label: Text(choice.key),
-                      selected: (sp.getString(screen.key) ?? 'الأصلية') ==
-                          choice.key,
-                      onSelected: (_) async {
-                        await sp.setString(screen.key, choice.key);
-                        if (mounted) setState(() {});
-                      },
-                    ),
-                ],
-              ),
-              const Divider(),
-            ],
-          ],
-        ),
       );
 }
