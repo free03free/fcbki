@@ -54,7 +54,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
         .read(fbWebViewProvider.notifier)
         .updateUrl(PrefController.getHomePage());
     Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => const HomePage()),
+      MaterialPageRoute<void>(builder: (_) => const HomePage(signIn: true)),
     );
   }
 

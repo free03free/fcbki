@@ -44,7 +44,10 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 class HomePage extends ConsumerStatefulWidget {
   //String? initialUrl;
 
-  const HomePage({super.key});
+  const HomePage({this.signIn = false, super.key});
+
+  /// Opened by the parent to sign in, so the feed is allowed.
+  final bool signIn;
 
   @override
   ConsumerState<ConsumerStatefulWidget> createState() => _HomePageState();
@@ -70,6 +73,32 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   late WebViewController _controller;
+
+  /// True until the loaded page is known not to be Facebook's sign-in form.
+  bool _loginPage = true;
+
+  bool get _loginHidden =>
+      _loginPage && !widget.signIn && !(sp.getBool('show_login') ?? false);
+
+  Future<void> _checkLogin() async {
+    try {
+      final result = await _controller.runJavaScriptReturningResult(
+        r'!/(^|; )c_user=/.test(document.cookie) && '
+        r'/^\/(home\.php)?$|login/.test(location.pathname)',
+      );
+      if (mounted) setState(() => _loginPage = '$result' == 'true');
+    } catch (e) {
+      debugPrint('login check: $e');
+    }
+  }
+
+  /// True when a list is the main screen: this one then only shows the chosen
+  /// link, and reaching the feed closes it.
+  bool get _viewer => !widget.signIn && PrefController.mainScreen() != 'feed';
+
+  void _backToMain() {
+    if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
+  }
   AndroidWebViewController? _androidController;
   bool isLoading = false;
   bool isScontentUrl = false;
@@ -135,7 +164,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     //the feed is still built and still what Back returns to: only the route on
     //top of it changes. Pushed after the first frame because [initState] has no
     //Navigator to push onto yet.
-    if (PrefController.startsOnMessenger()) {
+    if (!_viewer && PrefController.startsOnMessenger()) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         unawaited(
@@ -318,6 +347,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             _retryPolicy.onNavigationFinished();
             try {
               await runJs();
+              await _checkLogin();
             } finally {
               _reveal(const Duration(milliseconds: 1200));
             }
@@ -342,6 +372,15 @@ class _HomePageState extends ConsumerState<HomePage> {
           //load finishes for those: without this the remembered count would
           //still describe whatever page the app last loaded outright
           onUrlChange: (change) {
+            unawaited(_checkLogin());
+            final seen = Uri.tryParse(change.url ?? '');
+            if (_viewer &&
+                seen != null &&
+                seen.host.endsWith('facebook.com') &&
+                kFeedPaths.contains(seen.path)) {
+              _backToMain();
+              return;
+            }
             final url = change.url;
             if (url == null) return;
             unawaited(_rememberHistory(url));
@@ -769,9 +808,9 @@ class _HomePageState extends ConsumerState<HomePage> {
     return Scaffold(
       appBar: AppBar(
         automaticallyImplyLeading: false,
-        leading: isHidden('home') ? null : IconButton(
+        leading: isHidden('home') || _loginHidden ? null : IconButton(
           onPressed: () {
-            //_controller?.loadUrl(PrefController.getHomePage());
+            if (_viewer) return _backToMain();
             ref
                 .read(fbWebViewProvider.notifier)
                 .updateUrl(PrefController.getHomePage());
@@ -782,6 +821,7 @@ class _HomePageState extends ConsumerState<HomePage> {
         // The only way into Settings; see [SettingsGesture].
         title: SettingsGesture(
           onTap: () => _controller.scrollTo(0, 0),
+          onClosed: () => setState(() {}),
           child: Text(isHidden('title') ? '' : 'Facebook'),
         ),
         backgroundColor: CustomCss.darkThemeCss.isEnabled()
@@ -813,7 +853,8 @@ class _HomePageState extends ConsumerState<HomePage> {
               },
               icon: const Icon(Icons.ios_share_outlined),
             ),
-          if (sp.getBool(SpKeys.enableMessenger) ?? true)
+          if (!_loginHidden &&
+              (sp.getBool(SpKeys.enableMessenger) ?? false))
             IconButton(
               onPressed: () async {
                 await _openMessenger(
@@ -838,9 +879,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                   break;
                 case "refresh":
                   _controller.reload();
-                  break;
-                case "groups":
-                  await Navigator.of(context).pushNamed("/groups");
                   break;
                 case "top":
                   _controller.scrollTo(0, 0);
@@ -897,14 +935,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                   title: Text("share_url".tr().capitalize()),
                 ),
               ),
-              const PopupMenuItem<String>(
-                value: "groups",
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: Icon(Icons.groups),
-                  title: Text("مجموعاتي"),
-                ),
-              ),
               PopupMenuItem<String>(
                 value: "support",
                 child: ListTile(
@@ -957,6 +987,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               }
               return false;
             case BackAction.goHome:
+              if (_viewer) return true;
               await _controller
                   .loadRequest(Uri.parse(PrefController.getHomePage()));
               return false;
@@ -974,6 +1005,13 @@ class _HomePageState extends ConsumerState<HomePage> {
               WebViewWidget(
                 controller: _controller,
               ),
+              // Covers the sign-in form, and takes its touches.
+              if (_loginHidden)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surface,
+                  ),
+                ),
               if (_shielded)
                 Positioned.fill(
                   child: ColoredBox(

@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/utils/kid_guard.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'dart:async';
@@ -24,6 +25,19 @@ late SharedPreferences sp;
 
 final _navigator = GlobalKey<NavigatorState>();
 
+Future<void> _openOverMain() async {
+  while (_navigator.currentState == null) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  final navigator = _navigator.currentState!;
+  navigator.popUntil((route) => route.isFirst);
+  unawaited(
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => const HomePage()),
+    ),
+  );
+}
+
 /// A link from outside the app, opened under kid mode's limits. The screens
 /// below are replaced, so back leads to the public links and not to the feed.
 Future<void> _openKidLink(Uri uri) async {
@@ -34,11 +48,7 @@ Future<void> _openKidLink(Uri uri) async {
   final navigator = _navigator.currentState!;
   unawaited(
     navigator.pushAndRemoveUntil(
-      MaterialPageRoute<void>(
-        builder: (_) => PublicLinksPage(
-          groups: sp.getBool('start_on_groups') ?? false,
-        ),
-      ),
+      MaterialPageRoute<void>(builder: (_) => mainScreen()),
       (route) => false,
     ),
   );
@@ -98,6 +108,11 @@ Future<void> _startApp() async {
     }
     //run the app with the uri
     container.read(fbWebViewProvider.notifier).updateUrl(uri.toString());
+    // A list as the main screen shows no page, so the link gets its own.
+    if (!(sp.getBool('kid_mode') ?? false) &&
+        PrefController.mainScreen() != 'feed') {
+      unawaited(_openOverMain());
+    }
   });
 
   runApp(
@@ -226,17 +241,10 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
       themeMode: _themeMode,
       // The "advanced interface" setting picks the cold-start screen: the
       // original feed, or a named list of public links first (#SLIMSOCIAL-UI).
-      home: (sp.getBool('kid_mode') ?? false)
-          ? const KidPage()
-          : (sp.getBool('start_on_groups') ?? false)
-          ? const PublicLinksPage(groups: true)
-          : PrefController.usesAdvancedInterface()
-          ? const PublicLinksPage()
-          : const HomePage(),
+      home: (sp.getBool('kid_mode') ?? false) ? const KidPage() : mainScreen(),
       navigatorObservers: [KidGuard()],
       routes: {
         "/settings": (context) => const SettingsPage(),
-        "/groups": (context) => const PublicLinksPage(groups: true),
       },
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,

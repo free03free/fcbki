@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/link_icons_refresh_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
@@ -39,6 +40,12 @@ class SettingsPage extends ConsumerStatefulWidget {
 }
 
 class _SettingsPageState extends ConsumerState<SettingsPage> {
+  static const _mainScreens = {
+    'feed': 'فيسبوك',
+    'links': 'الروابط العامة',
+    'groups': 'مجموعاتي',
+  };
+
   bool isDev = false;
 
   //one OS permission dialog at a time: a second request while the first is
@@ -302,15 +309,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
-                      sp.setBool(SpKeys.advancedInterface, value);
+                      sp.setBool('show_login', value);
                     });
-                    showToast("rebooting".tr());
-                    Restart.restartApp();
                   },
-                  initialValue: sp.getBool(SpKeys.advancedInterface) ?? false,
+                  initialValue: sp.getBool('show_login') ?? false,
+                  leading: const Icon(Icons.login),
+                  title: const Text('إظهار صفحة تسجيل الدخول'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) async {
+                    final current = PrefController.mainScreen();
+                    final chosen = await showDialog<String>(
+                      context: context,
+                      builder: (context) => SimpleDialog(
+                        title: const Text('الواجهة الرئيسية'),
+                        children: [
+                          for (final e in _mainScreens.entries)
+                            RadioListTile<String>(
+                              value: e.key,
+                              groupValue: current,
+                              title: Text(e.value),
+                              onChanged: (v) => Navigator.of(context).pop(v),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (chosen == null || chosen == current) return;
+                    await sp.setString('main_screen', chosen);
+                    if (!context.mounted) return;
+                    await Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(builder: (_) => mainScreen()),
+                      (route) => false,
+                    );
+                  },
                   leading: const Icon(Icons.dashboard_customize_outlined),
-                  title: Text('advanced_interface'.tr()),
-                  description: Text('advanced_interface_desc'.tr()),
+                  title: const Text('الواجهة الرئيسية'),
+                  description: Text(_mainScreens[PrefController.mainScreen()]!),
                 ),
                 SettingsTile.navigation(
                   onPressed: (context) => Navigator.of(context).push(
@@ -358,7 +392,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       sp.setBool(SpKeys.enableMessenger, value);
                     });
                   },
-                  initialValue: sp.getBool(SpKeys.enableMessenger) ?? true,
+                  initialValue: sp.getBool(SpKeys.enableMessenger) ?? false,
                   leading: const Icon(Icons.messenger),
                   title: Text('enable_messenger'.tr()),
                 ),
@@ -409,16 +443,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   initialValue: sp.getBool('block_external') ?? false,
                   leading: const Icon(Icons.link_off),
                   title: const Text('حجب الروابط خارج فيسبوك'),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool('start_on_groups', value);
-                    });
-                  },
-                  initialValue: sp.getBool('start_on_groups') ?? false,
-                  leading: const Icon(Icons.home_outlined),
-                  title: const Text('فتح مجموعاتي عند التشغيل'),
                 ),
                 SettingsTile.switchTile(
                   onToggle: (value) {

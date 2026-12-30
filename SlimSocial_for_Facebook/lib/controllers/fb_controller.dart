@@ -14,6 +14,15 @@ class PrefController {
   /// The reader's own saved public links, oldest first. Corrupted or
   /// foreign storage is treated as empty rather than thrown: this list is
   /// convenience, not anything worth crashing the settings screen over.
+  /// 'feed', 'links' or 'groups'. The two older switches are honoured until
+  /// a choice is made.
+  static String mainScreen() {
+    final saved = sp.getString('main_screen');
+    if (saved != null) return saved;
+    if (sp.getBool('start_on_groups') ?? false) return 'groups';
+    return usesAdvancedInterface() ? 'links' : 'feed';
+  }
+
   static List<NamedFbLink> getGroupLinks() {
     try {
       return (jsonDecode(sp.getString('groups_sources') ?? '[]') as List)
@@ -93,7 +102,7 @@ class PrefController {
   /// would otherwise push a screen the reader can no longer reach any other
   /// way.
   static bool startsOnMessenger() {
-    if (!(sp.getBool(SpKeys.enableMessenger) ?? true)) return false;
+    if (!(sp.getBool(SpKeys.enableMessenger) ?? false)) return false;
     return sp.getBool(SpKeys.startOnMessenger) ?? false;
   }
 

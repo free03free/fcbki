@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
 
@@ -461,7 +462,7 @@ class _KidPageState extends State<KidPage> {
     await sp.setBool('kid_mode', false);
     if (!mounted) return;
     await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(builder: (_) => const HomePage()),
+      MaterialPageRoute<void>(builder: (_) => mainScreen()),
     );
   }
 

@@ -69,10 +69,10 @@ void main() {
       expect(PrefController.startsOnMessenger(), isFalse);
     });
 
-    test('is on once set, with Messenger left at its default', () async {
+    test('stays off with Messenger left at its default, which is off', () async {
       await withPrefs({SpKeys.startOnMessenger: true});
 
-      expect(PrefController.startsOnMessenger(), isTrue);
+      expect(PrefController.startsOnMessenger(), isFalse);
     });
 
     test('is on with Messenger explicitly enabled', () async {
