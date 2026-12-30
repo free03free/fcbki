@@ -29,11 +29,31 @@ const String kInlineVideoScript = r'''
       e.appendChild(v);
     } else if(!v.paused){ v.pause(); return; }
     document.querySelectorAll('video').forEach(function(o){if(o!==v) o.pause();});
+    document.querySelectorAll('video[data-ok]').forEach(function(o){o.removeAttribute('data-ok');});
+    v.setAttribute('data-ok','1');
     v.loop=false; v.muted=false; v.setAttribute('playsinline','');
     var p=v.play(); if(p) p.catch(function(){});
   }
   function at(x,y){var e=find(x,y); if(e) play(e); return !!e;}
-  window.slimVideo={at:at};
+  function toggle(){
+    var v=document.querySelector('video[data-ok]');
+    if(!v) return;
+    if(v.paused){var p=v.play(); if(p) p.catch(function(){});} else v.pause();
+  }
+  function stop(){
+    document.querySelectorAll('video').forEach(function(v){v.removeAttribute('data-ok'); v.pause();});
+  }
+  // Kid mode: only a video the child tapped may play.
+  var strictOn=false;
+  function strict(){
+    if(strictOn) return;
+    strictOn=true;
+    document.addEventListener('play',function(e){
+      if(!e.target.hasAttribute('data-ok')) e.target.pause();
+    },true);
+    document.querySelectorAll('video:not([data-ok])').forEach(function(v){v.pause();});
+  }
+  window.slimVideo={at:at,toggle:toggle,stop:stop,strict:strict};
   document.addEventListener('click',function(ev){
     if(at(ev.clientX,ev.clientY)){ev.preventDefault();ev.stopImmediatePropagation();}
   },true);

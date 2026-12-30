@@ -18,7 +18,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 const _kKidScript = r'''
 window.slimKid=window.slimKid||(function(){
-  var raf, box, timer;
+  var raf, box, timer, viewing=false;
   function closers(){
     return Array.from(document.querySelectorAll('[aria-label]')).filter(function(e){
       return e.getClientRects().length && /^(رجوع|عودة|السابق|إغلاق|back|close)$/i.test(e.getAttribute('aria-label').trim());
@@ -35,13 +35,26 @@ window.slimKid=window.slimKid||(function(){
     return document.scrollingElement;
   }
   function stop(){cancelAnimationFrame(raf);clearInterval(timer);}
+  // In an open photo any sizeable video locks the swipe; in the feed only one
+  // that fills the screen does.
+  function locked(){
+    var ok=/^\/(home\.php)?$/.test(location.pathname) ||
+      (viewing && /^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+)/.test(location.pathname));
+    if(!ok) return true;
+    var min=innerHeight*(viewing?0.3:0.85);
+    return Array.from(document.querySelectorAll('video,[data-video-url]')).some(function(v){
+      var r=v.getBoundingClientRect();
+      return Math.min(r.bottom,innerHeight)-Math.max(r.top,0)>=min;
+    });
+  }
   return {
     stop:stop,
-    drag:function(d,w){scroller().scrollTop+=d*innerWidth/w;},
-    fling:function(v,w){
-      stop();
+    drag:function(d,w,o){viewing=!!o; if(!locked()) scroller().scrollTop+=d*innerWidth/w;},
+    fling:function(v,w,o){
+      stop(); viewing=!!o;
       var s=v*innerWidth/w, last=performance.now();
       raf=requestAnimationFrame(function step(now){
+        if(locked()) return;
         var dt=Math.max(0,now-last); last=now;
         scroller().scrollTop+=s*dt/1000;
         s*=Math.pow(0.998,dt);
@@ -124,6 +137,12 @@ class _KidPageState extends State<KidPage> {
   /// True while a tapped photo is open; only then may photo pages load.
   bool _viewing = false;
 
+  /// True from the child's tap on a video until it is closed with back.
+  bool _playing = false;
+
+  /// No swipe reaches the page while this is true.
+  bool get _locked => _viewing || _playing;
+
   /// A photo that needs a whole new page opens here, over the untouched feed.
   WebViewController? _photo;
 
@@ -173,7 +192,9 @@ class _KidPageState extends State<KidPage> {
           },
           onPageFinished: (_) async {
             await _blockVideos();
-            if (!_noVideo) await _run(kInlineVideoScript);
+            if (!_noVideo) {
+              await _run('$kInlineVideoScript;window.slimVideo.strict();');
+            }
             await _run(kHideSuggestionsScript);
             await _run(
               adFilterScript(
@@ -224,6 +245,7 @@ class _KidPageState extends State<KidPage> {
     setState(() {
       _photo = null;
       _viewing = false;
+      _playing = false;
     });
     await _web.loadRequest(Uri.parse(PrefController.getHomePage()));
   }
@@ -271,6 +293,10 @@ class _KidPageState extends State<KidPage> {
   void _scroll(String call) => _run('$_kKidScript;window.slimKid.$call;');
 
   Future<void> _tap(double x, double y, double width) async {
+    if (_playing) {
+      await _run('window.slimVideo&&window.slimVideo.toggle();');
+      return;
+    }
     if (_viewing) return;
     // A video plays where it is; its tap never reaches Facebook.
     if (!_noVideo) {
@@ -279,7 +305,11 @@ class _KidPageState extends State<KidPage> {
           '$kInlineVideoScript;window.slimVideo.at('
           '$x*innerWidth/$width,$y*innerWidth/$width);',
         );
-        if ('$played' == 'true') return;
+        if ('$played' == 'true') {
+          _scroll('stop()');
+          if (mounted) setState(() => _playing = true);
+          return;
+        }
       } catch (e) {
         debugPrint('kid page: $e');
       }
@@ -302,6 +332,11 @@ class _KidPageState extends State<KidPage> {
 
   // Never reloads the feed: the reader returns to the same post.
   Future<void> _back() async {
+    if (_playing) {
+      await _run('window.slimVideo&&window.slimVideo.stop();');
+      if (mounted) setState(() => _playing = false);
+      return;
+    }
     if (_photo != null) {
       setState(() {
         _photo = null;
@@ -336,7 +371,7 @@ class _KidPageState extends State<KidPage> {
   @override
   Widget build(BuildContext context) => WillPopScope(
         onWillPop: () async {
-          if (!_viewing) return true;
+          if (!_locked) return true;
           await _back();
           return false;
         },
@@ -345,7 +380,7 @@ class _KidPageState extends State<KidPage> {
           automaticallyImplyLeading: false,
           title: const Text('SlimSocial'),
           actions: [
-            if (_viewing)
+            if (_locked)
               IconButton(
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _back,
@@ -355,6 +390,7 @@ class _KidPageState extends State<KidPage> {
               onPressed: () {
                 setState(() {
                   _viewing = false;
+                  _playing = false;
                   _photo = null;
                 });
                 _web.loadRequest(Uri.parse(PrefController.getHomePage()));
@@ -378,16 +414,19 @@ class _KidPageState extends State<KidPage> {
                 builder: (context, box) => GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragDown: (_) => _scroll('stop()'),
-                  // Strict: no swipe reaches the page while anything is open,
-                  // so a video viewer cannot be swiped to the next video.
+                  // Strict: no swipe reaches the page while a video plays. Open
+                  // photos scroll, unless the page's own check sees a video.
                   onVerticalDragUpdate: (d) {
-                    if (_viewing) return;
-                    _scroll('drag(${-d.delta.dy},${box.maxWidth})');
+                    if (_playing) return;
+                    _scroll(
+                      'drag(${-d.delta.dy},${box.maxWidth},$_viewing)',
+                    );
                   },
                   onVerticalDragEnd: (d) {
-                    if (_viewing) return;
+                    if (_playing) return;
                     _scroll(
-                      'fling(${-(d.primaryVelocity ?? 0)},${box.maxWidth})',
+                      'fling(${-(d.primaryVelocity ?? 0)},${box.maxWidth},'
+                      '$_viewing)',
                     );
                   },
                   // Only photos and "see more" are passed on to the page.
