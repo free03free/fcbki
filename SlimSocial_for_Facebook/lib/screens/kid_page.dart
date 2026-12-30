@@ -301,7 +301,8 @@ class _KidPageState extends State<KidPage> {
             if (_isLink && _landed == null) return;
             final uri = Uri.tryParse(change.url ?? '') ?? Uri();
             final path = uri.path;
-            if (_viewing && _isViewPage(uri)) return;
+            // In the viewer Facebook may show an album under a bare "/".
+            if (_viewing && (path == '/' || _isViewPage(uri))) return;
             if (path.isEmpty ||
                 _isHome(uri) ||
                 path.contains('login') ||
@@ -366,7 +367,7 @@ class _KidPageState extends State<KidPage> {
             _isHome(uri) ||
             path.contains('login') ||
             path.contains('checkpoint') ||
-            (_viewing && _isViewPage(uri)));
+            (_viewing && (path == '/' || _isViewPage(uri))));
     if (allowed) return;
     showToast('أُغلقت صفحة: $path');
     setState(() {
