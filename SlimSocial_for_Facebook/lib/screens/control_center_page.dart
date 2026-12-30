@@ -77,7 +77,7 @@ String? controlScript() {
   }
   var t;
   new MutationObserver(function(){
-    if(!t) t=setTimeout(function(){t=0;run();},300);
+    if(!t) t=setTimeout(function(){t=0;run();},50);
   }).observe(document.documentElement,{childList:true,subtree:true});
   run();
 })();

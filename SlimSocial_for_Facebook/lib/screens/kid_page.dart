@@ -1,7 +1,9 @@
+import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:slimsocial_for_facebook/utils/stories_block.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
@@ -40,6 +42,7 @@ window.slimKid=window.slimKid||(function(){
   // that fills the screen does.
   function locked(){
     var ok=/^\/(home\.php)?$/.test(location.pathname) ||
+      (window.slimKid.free && !viewing) ||
       (viewing && /^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+)/.test(location.pathname));
     if(!ok) return true;
     var min=innerHeight*(viewing?0.3:0.85);
@@ -125,8 +128,20 @@ window.slimKid=window.slimKid||(function(){
 
 /// The live feed, scroll only: a layer above the WebView swallows every touch,
 /// so nothing on the page can be tapped.
+/// [url] as an address kid mode may open, or null if it is not Facebook's.
+Uri? kidSafeUri(Uri url) {
+  final facebook =
+      url.host == 'facebook.com' || url.host.endsWith('.facebook.com');
+  if (!facebook || (url.scheme != 'https' && url.scheme != 'http')) return null;
+  return url.replace(scheme: 'https');
+}
+
 class KidPage extends StatefulWidget {
-  const KidPage({super.key});
+  const KidPage({this.url, super.key});
+
+  /// A public link to show instead of the feed. Null for the normal kid feed.
+  final String? url;
+
 
   @override
   State<KidPage> createState() => _KidPageState();
@@ -134,6 +149,38 @@ class KidPage extends StatefulWidget {
 
 class _KidPageState extends State<KidPage> {
   late final WebViewController _web;
+
+  late final String _start = widget.url ?? PrefController.getHomePage();
+
+  /// Where the public link ended up after Facebook's own redirects.
+  Uri? _landed;
+
+  bool get _isLink => widget.url != null;
+
+  static bool _isFacebook(String host) =>
+      host == 'facebook.com' || host.endsWith('.facebook.com');
+
+  /// Facebook, or for a saved link to another site, only that site.
+  bool _isSite(String host) {
+    if (!_isLink) return _isFacebook(host);
+    final first = Uri.parse(_start).host;
+    // The first load may redirect, as short links do.
+    if (_landed == null) return true;
+    if (_isFacebook(first)) return _isFacebook(host);
+    return host == first || host == _landed!.host;
+  }
+
+  /// The one page the child may stay on: the feed, or the chosen link.
+  bool _isHome(Uri uri) {
+    if (!_isLink) return uri.path.isEmpty || kFeedPaths.contains(uri.path);
+    String trim(String p) => p.replaceAll(RegExp(r'/+$'), '');
+    return [Uri.parse(_start), _landed].any(
+      (h) =>
+          h != null &&
+          trim(uri.path) == trim(h.path) &&
+          uri.queryParameters['id'] == h.queryParameters['id'],
+    );
+  }
 
   /// True while a tapped photo is open; only then may photo pages load.
   bool _viewing = false;
@@ -148,6 +195,24 @@ class _KidPageState extends State<KidPage> {
   WebViewController? _photo;
 
   Timer? _watch;
+
+  /// The page stays covered until the blocking scripts have been applied, so
+  /// hidden things never show for a moment.
+  bool _shielded = true;
+  Timer? _shieldTimer;
+
+  void _shield() {
+    // Never stays covered for good if the page does not finish.
+    _reveal(const Duration(seconds: 20));
+    if (!_shielded) setState(() => _shielded = true);
+  }
+
+  void _reveal(Duration after) {
+    _shieldTimer?.cancel();
+    _shieldTimer = Timer(after, () {
+      if (mounted) setState(() => _shielded = false);
+    });
+  }
 
   /// A second back press while closing would leave the feed.
   bool _closing = false;
@@ -167,17 +232,16 @@ class _KidPageState extends State<KidPage> {
               _openOver(uri);
               return NavigationDecision.prevent;
             }
-            final facebook = uri.scheme == 'https' &&
-                (uri.host == 'facebook.com' ||
-                    uri.host.endsWith('.facebook.com'));
+            final facebook = uri.scheme == 'https' && _isSite(uri.host);
             final allowed = facebook &&
                 (!r.isMainFrame ||
-                    kFeedPaths.contains(uri.path) ||
-                    uri.path.isEmpty ||
+                    _isHome(uri) ||
+                    // Lets the link's first load follow its redirects.
+                    (_isLink && _landed == null) ||
                     uri.path.contains('login') ||
                     uri.path.contains('checkpoint'));
             if (allowed) {
-              if (_viewing && kFeedPaths.contains(uri.path) && mounted) {
+              if (_viewing && _isHome(uri) && mounted) {
                 setState(() => _viewing = false);
               }
               return NavigationDecision.navigate;
@@ -185,18 +249,27 @@ class _KidPageState extends State<KidPage> {
             if (_viewing && mounted) setState(() => _viewing = false);
             return NavigationDecision.prevent;
           },
-          onPageStarted: (_) => _blockVideos(),
+          onPageStarted: (_) {
+            if (mounted) _shield();
+            _blockVideos();
+          },
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
-            final path = Uri.tryParse(change.url ?? '')?.path ?? '';
-            if (_viewing && _isPhotoPage(Uri(path: path))) return;
+            if (_isLink && _landed == null) return;
+            final uri = Uri.tryParse(change.url ?? '') ?? Uri();
+            final path = uri.path;
+            if (_viewing && _isPhotoPage(uri)) return;
             if (path.isEmpty ||
-                kFeedPaths.contains(path) ||
+                _isHome(uri) ||
                 path.contains('login') ||
                 path.contains('checkpoint')) return;
-            _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+            _web.loadRequest(Uri.parse(_start));
           },
-          onPageFinished: (_) async {
+          onPageFinished: (url) async {
+            if (_isLink) {
+              _landed ??= Uri.tryParse(url);
+              unawaited(LinkIcons.capture(_web, widget.url!));
+            }
             await _blockVideos();
             if (!_noVideo) {
               await _run('$kInlineVideoScript;window.slimVideo.strict();');
@@ -210,13 +283,15 @@ class _KidPageState extends State<KidPage> {
             );
             await _run(CustomJs.removeAdsObserver);
             await _run(blockedWordsScript(PrefController.getHomePage()));
+            await _run(storiesBlockScript(PrefController.getHomePage()));
             await _run(hideListScript());
             await _run(controlScript());
             await _run('$_kKidScript;window.slimKid.banner();');
+            _reveal(const Duration(milliseconds: 1200));
           },
         ),
       )
-      ..loadRequest(Uri.parse(PrefController.getHomePage()));
+      ..loadRequest(Uri.parse(_start));
     final platform = _web.platform;
     if (platform is AndroidWebViewController) {
       platform.setMediaPlaybackRequiresUserGesture(_noVideo);
@@ -231,6 +306,7 @@ class _KidPageState extends State<KidPage> {
   }
 
   Future<void> _enforce() async {
+    if (_isLink && _landed == null) return;
     final view = _photo ?? _web;
     // Only photos are meant to be open here: nothing may play in a viewer.
     if (_viewing) {
@@ -239,12 +315,11 @@ class _KidPageState extends State<KidPage> {
     }
     final uri = Uri.tryParse(await view.currentUrl() ?? '');
     if (!mounted || uri == null || uri.host.isEmpty) return;
-    final facebook =
-        uri.host == 'facebook.com' || uri.host.endsWith('.facebook.com');
+    final facebook = _isSite(uri.host);
     final path = uri.path;
     final allowed = facebook &&
         (path.isEmpty ||
-            kFeedPaths.contains(path) ||
+            _isHome(uri) ||
             path.contains('login') ||
             path.contains('checkpoint') ||
             (_viewing && _isPhotoPage(uri)));
@@ -254,12 +329,13 @@ class _KidPageState extends State<KidPage> {
       _viewing = false;
       _playing = false;
     });
-    await _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+    await _web.loadRequest(Uri.parse(_start));
   }
 
   @override
   void dispose() {
     _watch?.cancel();
+    _shieldTimer?.cancel();
     super.dispose();
   }
 
@@ -307,14 +383,18 @@ class _KidPageState extends State<KidPage> {
     }
   }
 
-  void _scroll(String call) => _run('$_kKidScript;window.slimKid.$call;');
+  void _scroll(String call) => _run(
+        '$_kKidScript;window.slimKid.free=$_isLink;window.slimKid.$call;',
+      );
 
   Future<void> _tap(double x, double y, double width) async {
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.toggle();');
       return;
     }
-    if (_viewing) return;
+    if (_viewing || _shielded) return;
+    // Other sites are scroll only: their buttons are unknown.
+    if (_isLink && !_isFacebook(Uri.parse(_start).host)) return;
     // A video plays where it is; its tap never reaches Facebook.
     if (!_noVideo) {
       try {
@@ -369,8 +449,8 @@ class _KidPageState extends State<KidPage> {
     for (var i = 0; i < 20; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (!mounted) return;
-      final path = Uri.tryParse(await _web.currentUrl() ?? '')?.path ?? '';
-      if (path.isEmpty || kFeedPaths.contains(path)) break;
+      final uri = Uri.tryParse(await _web.currentUrl() ?? '') ?? Uri();
+      if (uri.path.isEmpty || _isHome(uri)) break;
     }
     _closing = false;
     if (mounted) setState(() => _viewing = false);
@@ -394,7 +474,7 @@ class _KidPageState extends State<KidPage> {
         },
         child: Scaffold(
         appBar: AppBar(
-          automaticallyImplyLeading: false,
+          automaticallyImplyLeading: _isLink,
           title: const Text('Facebook'),
           actions: [
             if (_locked)
@@ -410,10 +490,11 @@ class _KidPageState extends State<KidPage> {
                   _playing = false;
                   _photo = null;
                 });
-                _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+                _web.loadRequest(Uri.parse(_start));
               },
             ),
-            IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
+            if (!_isLink)
+              IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
           ],
         ),
         body: Stack(
@@ -424,6 +505,13 @@ class _KidPageState extends State<KidPage> {
                 child: WebViewWidget(
                   key: ObjectKey(_photo),
                   controller: _photo!,
+                ),
+              ),
+            if (_shielded)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Theme.of(context).colorScheme.surface,
+                  child: const Center(child: CircularProgressIndicator()),
                 ),
               ),
             Positioned.fill(

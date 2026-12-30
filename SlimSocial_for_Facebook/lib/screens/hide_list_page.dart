@@ -50,7 +50,7 @@ String? hideListScript() {
   }
   var timer;
   new MutationObserver(function(){
-    if(!timer) timer=setTimeout(function(){timer=0;run();},300);
+    if(!timer) timer=setTimeout(function(){timer=0;run();},50);
   }).observe(document.documentElement,{childList:true,subtree:true});
   run();
 })();

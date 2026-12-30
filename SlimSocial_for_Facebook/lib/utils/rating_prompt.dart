@@ -31,7 +31,7 @@ abstract final class RatingPrompt {
   ///
   /// Deliberately independent of [kAskOnOpens]: lengthening that list should
   /// change *when* the app asks, never turn the prompt into a recurring nag.
-  static const int kMaxAsks = 3;
+  static const int kMaxAsks = 0; // the rating dialog is switched off
 
   /// How many completed loads this session must have before asking on [opens].
   static int requiredLoads(int opens) => opens == kAskOnOpens.first

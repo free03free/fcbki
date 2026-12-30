@@ -23,6 +23,34 @@ import 'package:slimsocial_for_facebook/utils/utils.dart';
 
 late SharedPreferences sp;
 
+final _navigator = GlobalKey<NavigatorState>();
+
+/// A link from outside the app, opened under kid mode's limits. The screens
+/// below are replaced, so back leads to the public links and not to the feed.
+Future<void> _openKidLink(Uri uri) async {
+  // On a cold start the link can arrive before the app is on screen.
+  while (_navigator.currentState == null) {
+    await Future<void>.delayed(const Duration(milliseconds: 100));
+  }
+  final navigator = _navigator.currentState!;
+  unawaited(
+    navigator.pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const PublicLinksPage()),
+      (route) => false,
+    ),
+  );
+  final safe = kidSafeUri(uri);
+  if (safe == null) {
+    showToast('هذا الرابط غير متاح في وضع الطفل');
+    return;
+  }
+  unawaited(
+    navigator.push(
+      MaterialPageRoute<void>(builder: (_) => KidPage(url: safe.toString())),
+    ),
+  );
+}
+
 //riverpod state
 final fbWebViewProvider =
     StateNotifierProvider<webViewUriState, Uri>(webViewUriState.new);
@@ -59,6 +87,11 @@ Future<void> _startApp() async {
   // Subscribe to all events when app is started.
   _appLinks.uriLinkStream.listen((uri) {
     debugPrint("Received uri: $uri");
+    if ((sp.getBool('kid_public_links') ?? false) &&
+        !(sp.getBool('kid_mode') ?? false)) {
+      unawaited(_openKidLink(uri));
+      return;
+    }
     //run the app with the uri
     container.read(fbWebViewProvider.notifier).updateUrl(uri.toString());
   });
@@ -171,6 +204,7 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
     //TODO change app title dynamically
 
     return MaterialApp(
+      navigatorKey: _navigator,
       debugShowCheckedModeBanner: false,
       title: 'Facebook group',
       //no textTheme: the platform default is Roboto, which is the font this

@@ -1,3 +1,6 @@
+import 'package:slimsocial_for_facebook/utils/link_icons.dart';
+import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
+import 'package:slimsocial_for_facebook/utils/stories_block.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
 import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
@@ -18,7 +21,6 @@ import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
 import 'package:slimsocial_for_facebook/screens/messenger_page.dart';
-import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:slimsocial_for_facebook/screens/supporter_page.dart';
 import 'package:slimsocial_for_facebook/style/color_schemes.g.dart';
 import 'package:slimsocial_for_facebook/utils/ad_filter.dart';
@@ -49,6 +51,24 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  /// The page stays covered until the blocking scripts have been applied, so
+  /// hidden things never show for a moment.
+  bool _shielded = true;
+  Timer? _shieldTimer;
+
+  void _shield() {
+    // Never stays covered for good if the page does not finish.
+    _reveal(const Duration(seconds: 20));
+    if (!_shielded) setState(() => _shielded = true);
+  }
+
+  void _reveal(Duration after) {
+    _shieldTimer?.cancel();
+    _shieldTimer = Timer(after, () {
+      if (mounted) setState(() => _shielded = false);
+    });
+  }
+
   late WebViewController _controller;
   AndroidWebViewController? _androidController;
   bool isLoading = false;
@@ -193,6 +213,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             //Checked again after each await, because the widget can go away
             //while one is outstanding.
             if (!mounted) return;
+            _shield();
             _retryPolicy.onNavigationStarted();
             _loadsThisSession.onNavigationStarted();
             setState(() {
@@ -295,9 +316,19 @@ class _HomePageState extends ConsumerState<HomePage> {
               isAuthPage: _isAuthUrl(url),
             );
             _retryPolicy.onNavigationFinished();
-            await runJs();
+            try {
+              await runJs();
+            } finally {
+              _reveal(const Duration(milliseconds: 1200));
+            }
             if (!mounted) return;
             if (kDebugMode) debugPrint(url);
+
+            final iconLink = LinkIcons.pending;
+            if (iconLink != null) {
+              LinkIcons.pending = null;
+              unawaited(LinkIcons.capture(_controller, iconLink));
+            }
 
             await _rememberHistory(url);
             if (!mounted) return;
@@ -500,6 +531,7 @@ class _HomePageState extends ConsumerState<HomePage> {
     NavigationRequest request,
   ) async {
     final uri = Uri.parse(request.url);
+    if (isBlockedViewer(uri.path)) return NavigationDecision.prevent;
     //a full Facebook address names the person reading it, and debugPrint output
     //is collected as a breadcrumb on anything reported afterwards
     if (kDebugMode) debugPrint("onNavigationRequest: ${request.url}");
@@ -747,22 +779,10 @@ class _HomePageState extends ConsumerState<HomePage> {
           icon: const Icon(Icons.home),
         ),
         centerTitle: true,
-        // A long press opens Settings, so hiding the menu never locks anyone out.
-        title: GestureDetector(
-          behavior: HitTestBehavior.opaque,
+        // The only way into Settings; see [SettingsGesture].
+        title: SettingsGesture(
           onTap: () => _controller.scrollTo(0, 0),
-          onLongPress: () async {
-            if (await unlockSettingsIfNeeded(context) && mounted) {
-              await Navigator.of(context).pushNamed('/settings');
-            }
-          },
-          child: SizedBox(
-            width: double.infinity,
-            height: kToolbarHeight,
-            child: Center(
-              child: Text(isHidden('title') ? '' : 'Facebook'),
-            ),
-          ),
+          child: Text(isHidden('title') ? '' : 'Facebook'),
         ),
         backgroundColor: CustomCss.darkThemeCss.isEnabled()
             ? FacebookColors.darkBlue
@@ -821,11 +841,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                   break;
                 case "groups":
                   await Navigator.of(context).pushNamed("/groups");
-                  break;
-                case "settings":
-                  if (await unlockSettingsIfNeeded(context) && mounted) {
-                    await Navigator.of(context).pushNamed("/settings");
-                  }
                   break;
                 case "top":
                   _controller.scrollTo(0, 0);
@@ -888,14 +903,6 @@ class _HomePageState extends ConsumerState<HomePage> {
                   contentPadding: EdgeInsets.zero,
                   leading: Icon(Icons.groups),
                   title: Text("مجموعاتي"),
-                ),
-              ),
-              PopupMenuItem<String>(
-                value: "settings",
-                child: ListTile(
-                  contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.settings),
-                  title: Text("settings".tr().capitalize()),
                 ),
               ),
               PopupMenuItem<String>(
@@ -967,6 +974,13 @@ class _HomePageState extends ConsumerState<HomePage> {
               WebViewWidget(
                 controller: _controller,
               ),
+              if (_shielded)
+                Positioned.fill(
+                  child: ColoredBox(
+                    color: Theme.of(context).colorScheme.surface,
+                    child: const Center(child: CircularProgressIndicator()),
+                  ),
+                ),
               //covers the webview so the browser's own error page, sitting on a
               //near-black background, is never what the user sees
               if (_retryPolicy.loadFailed)
@@ -1113,6 +1127,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       await runIsolatedJs(
         'blocked words',
         () => _controller.runJavaScript(words),
+      );
+    }
+
+    final noStories = storiesBlockScript(PrefController.getHomePage());
+    if (noStories != null) {
+      await runIsolatedJs(
+        'stories block',
+        () => _controller.runJavaScript(noStories),
       );
     }
 

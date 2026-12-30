@@ -1,3 +1,6 @@
+import 'package:slimsocial_for_facebook/screens/link_icons_refresh_page.dart';
+import 'package:slimsocial_for_facebook/utils/link_icons.dart';
+import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
@@ -262,6 +265,41 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             SettingsSection(
               title: Text('interface'.tr().capitalize()),
               tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  onPressed: (context) async {
+                    final current =
+                        sp.getBool(SettingsGesture.prefKey) ?? true;
+                    final byTaps = await showDialog<bool>(
+                      context: context,
+                      builder: (context) => SimpleDialog(
+                        title: const Text('طريقة فتح الإعدادات'),
+                        children: [
+                          for (final taps in const [false, true])
+                            RadioListTile<bool>(
+                              value: taps,
+                              groupValue: current,
+                              title: Text(
+                                taps
+                                    ? '10 نقرات متتالية'
+                                    : 'ضغطة مطولة',
+                              ),
+                              onChanged: (v) => Navigator.of(context).pop(v),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (byTaps == null) return;
+                    await sp.setBool(SettingsGesture.prefKey, byTaps);
+                    if (mounted) setState(() {});
+                  },
+                  leading: const Icon(Icons.touch_app),
+                  title: const Text('طريقة فتح الإعدادات'),
+                  description: Text(
+                    (sp.getBool(SettingsGesture.prefKey) ?? true)
+                        ? '10 نقرات متتالية على عنوان الشريط العلوي'
+                        : 'ضغطة مطولة على عنوان الشريط العلوي',
+                  ),
+                ),
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
@@ -284,6 +322,31 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.link),
                   title: Text('public_links'.tr().capitalize()),
                   description: Text('public_links_desc'.tr()),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(LinkIcons.showKey, value);
+                    });
+                  },
+                  initialValue: LinkIcons.shown,
+                  leading: const Icon(Icons.account_circle_outlined),
+                  title: const Text('إظهار صور الروابط'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) {
+                    if (!LinkIcons.shown) {
+                      showToast('شغّل إظهار صور الروابط أولاً');
+                      return;
+                    }
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LinkIconsRefreshPage(),
+                      ),
+                    );
+                  },
+                  leading: const Icon(Icons.sync),
+                  title: const Text('تحديث صور كل الروابط'),
                 ),
               ],
             ),
@@ -363,6 +426,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   initialValue: sp.getBool('kid_video') ?? false,
                   leading: const Icon(Icons.play_circle_outline),
                   title: const Text('تشغيل الفيديو في وضع الطفل'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    if (value && !SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    setState(() {
+                      sp.setBool('kid_public_links', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_public_links') ?? false,
+                  leading: const Icon(Icons.child_friendly),
+                  title: const Text('وضع الطفل في الروابط العامة'),
+                  description: const Text('تُفتح الروابط للتصفح المقيد فقط'),
                 ),
                 SettingsTile.navigation(
                   onPressed: (context) async {

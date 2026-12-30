@@ -1,4 +1,5 @@
-import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
+import 'package:slimsocial_for_facebook/utils/link_icons.dart';
+import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
 import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
@@ -8,6 +9,7 @@ import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
 import 'package:slimsocial_for_facebook/screens/home_page.dart';
+import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
 
 /// Whether [url] is a Facebook host the feed's webview is allowed to
@@ -37,17 +39,37 @@ class PublicLinksPage extends ConsumerStatefulWidget {
 class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   List<NamedFbLink> get _customLinks => PrefController.getCustomPublicLinks();
 
+  void _refresh(Object? _) {
+    if (mounted) setState(() {});
+  }
+
   void _openLink(NamedFbLink link) {
+    if (!widget.manage && (sp.getBool('kid_public_links') ?? false)) {
+      final saved = Uri.parse(link.url);
+      // Saved links open here whatever their site, under the same limits.
+      if (!(saved.scheme == 'https' || saved.scheme == 'http') ||
+          saved.host.isEmpty) {
+        showToast('هذا الرابط غير متاح في وضع الطفل');
+        return;
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => KidPage(
+          url: saved.replace(scheme: 'https').toString(),
+        )),
+      ).then(_refresh);
+      return;
+    }
     if (!_opensInFeed(link.url)) {
-      unawaited(launchInAppUrl(context, link.url));
+      unawaited(launchInAppUrl(context, link.url, trusted: true));
       return;
     }
     //sets the feed's starting address before the feed exists, exactly like a
     //link the OS handed the app does in main.dart
+    LinkIcons.pending = link.url;
     ref.read(fbWebViewProvider.notifier).updateUrl(link.url);
     Navigator.of(context).push(
       MaterialPageRoute<void>(builder: (context) => const HomePage()),
-    );
+    ).then(_refresh);
   }
 
   /// Adds a link, or edits the one at [index]. Needs the settings PIN.
@@ -136,24 +158,76 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     setState(() {});
   }
 
+  static const _avatarColors = [
+    Color(0xFF355CA8),
+    Color(0xFF00796B),
+    Color(0xFF8E4B8B),
+    Color(0xFFB0562C),
+    Color(0xFF546E7A),
+  ];
+
+  /// The link's picture, or its first letter on a colour that stays the same.
+  Widget _avatar(NamedFbLink link) {
+    final icon = LinkIcons.shown ? LinkIcons.of(link.url) : null;
+    final name = link.displayName();
+    final sum = name.runes.fold<int>(0, (a, b) => a + b);
+    return CircleAvatar(
+      radius: 28,
+      backgroundColor: _avatarColors[sum % _avatarColors.length],
+      foregroundImage: icon == null ? null : MemoryImage(icon),
+      child: Text(
+        name.isEmpty ? '' : String.fromCharCode(name.runes.first),
+        style: const TextStyle(
+          color: Colors.white,
+          fontSize: 22,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
+  String _kind(String url) {
+    final uri = Uri.tryParse(url);
+    final host = uri?.host ?? '';
+    if (!_opensInFeed(url)) return host;
+    return uri!.path.startsWith('/groups/') ? 'مجموعة' : 'فيسبوك';
+  }
+
+  Widget _tile(int i) {
+    final link = _customLinks[i];
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      leading: _avatar(link),
+      title: Text(
+        link.displayName(),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
+      ),
+      subtitle: Text(_kind(link.url), maxLines: 1),
+      onTap: () => _openLink(link),
+      trailing: !widget.manage
+          ? null
+          : PopupMenuButton<bool>(
+              onSelected: (edit) => edit ? _editLink(i) : _removeCustomLink(i),
+              itemBuilder: (_) => const [
+                PopupMenuItem(value: true, child: Text('تعديل')),
+                PopupMenuItem(value: false, child: Text('حذف')),
+              ],
+            ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: Text('public_links'.tr().capitalize()),
-        actions: [
-          if (!widget.manage)
-          IconButton(
-            tooltip: 'settings'.tr(),
-            icon: const Icon(Icons.settings),
-            onPressed: () async {
-              if (await unlockSettingsIfNeeded(context) && context.mounted) {
-                await Navigator.of(context).pushNamed('/settings');
-                if (mounted) setState(() {});
-              }
-            },
-          ),
-        ],
+        title: widget.manage
+            ? Text('public_links'.tr().capitalize())
+            : SettingsGesture(
+                onClosed: () => setState(() {}),
+                child: Text('public_links'.tr().capitalize()),
+              ),
       ),
       floatingActionButton: widget.manage
           ? FloatingActionButton(
@@ -161,29 +235,26 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
               child: const Icon(Icons.add),
             )
           : null,
-      body: ListView(
-        children: [
-          for (var i = 0; i < _customLinks.length; i++)
-            ListTile(
-              leading: const Icon(Icons.star_outline),
-              title: Text(_customLinks[i].displayName()),
-              onTap: () => _openLink(_customLinks[i]),
-              trailing: !widget.manage ? null : Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  IconButton(
-                    icon: const Icon(Icons.edit_outlined),
-                    onPressed: () => _editLink(i),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () => _removeCustomLink(i),
-                  ),
-                ],
+      body: _customLinks.isEmpty
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Text(
+                  widget.manage
+                      ? 'لا توجد روابط. أضف أول رابط بالزر +'
+                      : 'لا توجد روابط. أضفها من الإعدادات',
+                  textAlign: TextAlign.center,
+                ),
               ),
+            )
+          : ListView.separated(
+              // Room for the add button under the last row.
+              padding: const EdgeInsets.only(top: 8, bottom: 88),
+              itemCount: _customLinks.length,
+              separatorBuilder: (_, __) =>
+                  const Divider(height: 1, indent: 88),
+              itemBuilder: (_, i) => _tile(i),
             ),
-        ],
-      ),
     );
   }
 }

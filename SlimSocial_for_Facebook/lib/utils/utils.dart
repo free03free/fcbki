@@ -16,12 +16,17 @@ import 'package:slimsocial_for_facebook/utils/download_request.dart';
 // flutter_custom_tabs also exports `launchUrl`, so this one needs a prefix.
 import 'package:url_launcher/url_launcher.dart' as url_launcher;
 
-Future<void> launchInAppUrl(BuildContext context, String url) async {
+/// [trusted] is for links the parent saved, which the block does not cover.
+Future<void> launchInAppUrl(
+  BuildContext context,
+  String url, {
+  bool trusted = false,
+}) async {
   // Every link leaving the app's pages comes through here.
   final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
   final isFacebook = [...kPermittedHostnamesFb, ...kPermittedHostnamesMessenger]
       .any((h) => host == h || host.endsWith('.$h'));
-  if ((sp.getBool('block_external') ?? false) && !isFacebook) {
+  if (!trusted && (sp.getBool('block_external') ?? false) && !isFacebook) {
     showToast('الرابط الخارجي محجوب');
     return;
   }
