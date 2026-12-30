@@ -1,6 +1,7 @@
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/utils/settings_lock.dart';
+import 'package:slimsocial_for_facebook/utils/utils.dart';
 
 /// Asks for the settings PIN and pops `true` once it is entered correctly.
 /// Pops `false` (or nothing, on back) if the reader gives up.
