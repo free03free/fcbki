@@ -12,11 +12,19 @@ import 'package:slimsocial_for_facebook/utils/ad_filter.dart';
 import 'package:slimsocial_for_facebook/utils/js.dart';
 import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
 import 'package:slimsocial_for_facebook/utils/video_block.dart';
+import 'package:slimsocial_for_facebook/utils/video_inline.dart';
+import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 const _kKidScript = r'''
 window.slimKid=window.slimKid||(function(){
-  var raf, box;
+  var raf, box, timer;
+  function closers(){
+    return Array.from(document.querySelectorAll('[aria-label]')).filter(function(e){
+      return e.getClientRects().length && /^(رجوع|عودة|السابق|إغلاق|back|close)$/i.test(e.getAttribute('aria-label').trim());
+    });
+  }
+  function state(){try{return JSON.stringify(history.state);}catch(e){return '';}}
   function scroller(){
     if(box && box.isConnected && box.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))) return box;
     var n=document.elementFromPoint(innerWidth/2,innerHeight/2);
@@ -26,7 +34,7 @@ window.slimKid=window.slimKid||(function(){
     }
     return document.scrollingElement;
   }
-  function stop(){cancelAnimationFrame(raf);}
+  function stop(){cancelAnimationFrame(raf);clearInterval(timer);}
   return {
     stop:stop,
     drag:function(d,w){scroller().scrollTop+=d*innerWidth/w;},
@@ -44,19 +52,34 @@ window.slimKid=window.slimKid||(function(){
       var k=innerWidth/w, n=document.elementFromPoint(x*k,y*k);
       for(var i=0;n && i<3;i++,n=n.parentElement){
         var img=n.tagName==='IMG'?n:n.querySelector('img');
-        if(img && img.offsetWidth>=100 && n.offsetWidth<=img.offsetWidth+8){var sc=scroller();window.slimKid.spot=[sc,sc.scrollTop];img.click();return true;}
+        var a=img&&img.closest('a[href]');
+        if(a && !/^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+)/.test(a.pathname)) return false;
+        if(img && img.offsetWidth>=innerWidth*0.45 && img.offsetHeight>=120 && n.offsetWidth<=img.offsetWidth+8){var sc=scroller(), post=img.closest('[data-tracking-duration-id]');
+          window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
+            id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
+          img.click();return true;}
       }
       return false;
     },
     back:function(){
-      var b=Array.from(document.querySelectorAll('[aria-label]')).find(function(e){
-        return e.offsetParent && /^(رجوع|عودة|السابق|إغلاق|back|close)$/i.test(e.getAttribute('aria-label').trim());
-      });
-      if(b) b.click(); else history.back();
+      stop();
       var p=window.slimKid.spot;
-      if(p) [300,900,1600].forEach(function(t){setTimeout(function(){
-        if(p[0].isConnected && p[0].scrollTop<5) p[0].scrollTop=p[1];
-      },t);});
+      // Only a button that appeared with the photo: the page's own "back"
+      // button (a group header, say) would leave the feed.
+      var b=closers().filter(function(e){return !p || p.old.indexOf(e)<0;}).pop();
+      if(b) b.click();
+      else if(!p || location.href!==p.href || state()!==p.state) history.back();
+      if(!p) return;
+      var tries=0, good=0;
+      timer=setInterval(function(){
+        if(++tries>24) return clearInterval(timer);
+        if(location.href!==p.href) return;
+        var sc=p.el.isConnected?p.el:scroller();
+        var post=p.id && document.querySelector('[data-tracking-duration-id="'+CSS.escape(p.id)+'"]');
+        var off=post?post.getBoundingClientRect().top-p.y:p.top-sc.scrollTop;
+        if(Math.abs(off)>8){sc.scrollTop+=off;good=0;}
+        else if(++good>7) clearInterval(timer);
+      },250);
     },
     banner:function(){
       function run(){
@@ -106,6 +129,9 @@ class _KidPageState extends State<KidPage> {
 
   Timer? _watch;
 
+  /// A second back press while closing would leave the feed.
+  bool _closing = false;
+
   @override
   void initState() {
     super.initState();
@@ -121,13 +147,20 @@ class _KidPageState extends State<KidPage> {
               _openOver(uri);
               return NavigationDecision.prevent;
             }
-            return uri.scheme == 'https' &&
-                    (uri.host == 'facebook.com' ||
-                        uri.host.endsWith('.facebook.com'))
-                ? NavigationDecision.navigate
-                : NavigationDecision.prevent;
+            final facebook = uri.scheme == 'https' &&
+                (uri.host == 'facebook.com' ||
+                    uri.host.endsWith('.facebook.com'));
+            final allowed = facebook &&
+                (!r.isMainFrame ||
+                    kFeedPaths.contains(uri.path) ||
+                    uri.path.isEmpty ||
+                    uri.path.contains('login') ||
+                    uri.path.contains('checkpoint'));
+            if (allowed) return NavigationDecision.navigate;
+            if (_viewing && mounted) setState(() => _viewing = false);
+            return NavigationDecision.prevent;
           },
-          onPageStarted: (_) => _run(kBlockVideosScript),
+          onPageStarted: (_) => _blockVideos(),
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
             final path = Uri.tryParse(change.url ?? '')?.path ?? '';
@@ -139,7 +172,8 @@ class _KidPageState extends State<KidPage> {
             _web.loadRequest(Uri.parse(PrefController.getHomePage()));
           },
           onPageFinished: (_) async {
-            await _run(kBlockVideosScript);
+            await _blockVideos();
+            if (!_noVideo) await _run(kInlineVideoScript);
             await _run(kHideSuggestionsScript);
             await _run(
               adFilterScript(
@@ -155,10 +189,26 @@ class _KidPageState extends State<KidPage> {
         ),
       )
       ..loadRequest(Uri.parse(PrefController.getHomePage()));
+    final platform = _web.platform;
+    if (platform is AndroidWebViewController) {
+      platform.setMediaPlaybackRequiresUserGesture(_noVideo);
+    }
+  }
+
+  /// Off unless the parent turns it on; "hide videos" still wins.
+  bool get _noVideo => !(sp.getBool('kid_video') ?? false) || videosBlocked();
+
+  Future<void> _blockVideos() async {
+    if (_noVideo) await _run(kBlockVideosScript);
   }
 
   Future<void> _enforce() async {
     final view = _photo ?? _web;
+    // Only photos are meant to be open here: nothing may play in a viewer.
+    if (_viewing) {
+      await _run("document.querySelectorAll('video').forEach("
+          'function(v){v.pause();});');
+    }
     final uri = Uri.tryParse(await view.currentUrl() ?? '');
     if (!mounted || uri == null || uri.host.isEmpty) return;
     final facebook =
@@ -185,7 +235,8 @@ class _KidPageState extends State<KidPage> {
   }
 
   bool _isPhotoPage(Uri uri) =>
-      RegExp('photo|/posts/|permalink|story\\.php|media').hasMatch(uri.path);
+      RegExp(r'^/(photo(\.php)?(/|$)|media/|[^/]+/photos/[^/]+/\d+)')
+          .hasMatch(uri.path);
 
   void _openOver(Uri uri) {
     final view = WebViewController()
@@ -201,7 +252,7 @@ class _KidPageState extends State<KidPage> {
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent;
           },
-          onPageStarted: (_) => _run(kBlockVideosScript),
+          onPageStarted: (_) => _blockVideos(),
         ),
       )
       ..loadRequest(uri);
@@ -221,6 +272,18 @@ class _KidPageState extends State<KidPage> {
 
   Future<void> _tap(double x, double y, double width) async {
     if (_viewing) return;
+    // A video plays where it is; its tap never reaches Facebook.
+    if (!_noVideo) {
+      try {
+        final played = await _web.runJavaScriptReturningResult(
+          '$kInlineVideoScript;window.slimVideo.at('
+          '$x*innerWidth/$width,$y*innerWidth/$width);',
+        );
+        if ('$played' == 'true') return;
+      } catch (e) {
+        debugPrint('kid page: $e');
+      }
+    }
     setState(() => _viewing = true);
     var opened = false;
     try {
@@ -246,8 +309,18 @@ class _KidPageState extends State<KidPage> {
       });
       return;
     }
+    if (_closing) return;
+    _closing = true;
     await _run('$_kKidScript;window.slimKid.back();');
-    await Future<void>.delayed(const Duration(milliseconds: 800));
+    // Stay in viewing mode until the feed is really back. Ending it on a fixed
+    // delay made a slow phone look off-feed, and the feed was reloaded.
+    for (var i = 0; i < 20; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      if (!mounted) return;
+      final path = Uri.tryParse(await _web.currentUrl() ?? '')?.path ?? '';
+      if (path.isEmpty || kFeedPaths.contains(path)) break;
+    }
+    _closing = false;
     if (mounted) setState(() => _viewing = false);
   }
 
@@ -305,11 +378,18 @@ class _KidPageState extends State<KidPage> {
                 builder: (context, box) => GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onVerticalDragDown: (_) => _scroll('stop()'),
-                  onVerticalDragUpdate: (d) =>
-                      _scroll('drag(${-d.delta.dy},${box.maxWidth})'),
-                  onVerticalDragEnd: (d) => _scroll(
-                    'fling(${-(d.primaryVelocity ?? 0)},${box.maxWidth})',
-                  ),
+                  // Strict: no swipe reaches the page while anything is open,
+                  // so a video viewer cannot be swiped to the next video.
+                  onVerticalDragUpdate: (d) {
+                    if (_viewing) return;
+                    _scroll('drag(${-d.delta.dy},${box.maxWidth})');
+                  },
+                  onVerticalDragEnd: (d) {
+                    if (_viewing) return;
+                    _scroll(
+                      'fling(${-(d.primaryVelocity ?? 0)},${box.maxWidth})',
+                    );
+                  },
                   // Only photos and "see more" are passed on to the page.
                   onTapUp: (d) => _tap(
                     d.localPosition.dx,

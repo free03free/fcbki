@@ -347,6 +347,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.link_off),
                   title: const Text('حجب الروابط خارج فيسبوك'),
                 ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('kid_video', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_video') ?? false,
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: const Text('تشغيل الفيديو في وضع الطفل'),
+                ),
                 SettingsTile.navigation(
                   onPressed: (context) async {
                     if (!SettingsLock.isEnabled()) {

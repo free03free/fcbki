@@ -1,0 +1,43 @@
+/// Plays a tapped video where it is in the page, so Facebook's swipeable video
+/// player is never opened. A video with no playable source is left alone.
+const String kInlineVideoScript = r'''
+(function(){
+  if(window.slimVideo) return;
+  var S='video,[data-video-url]';
+  function inside(e,x,y){
+    var r=e.getBoundingClientRect();
+    return x>=r.left && x<=r.right && y>=r.top && y<=r.bottom;
+  }
+  function find(x,y){
+    var n=document.elementFromPoint(x,y);
+    for(var i=0;n && i<5 && n!==document.body;i++,n=n.parentElement){
+      if(n.matches(S)) return n;
+      if(n.offsetHeight>innerHeight) break;
+      var m=Array.from(n.querySelectorAll(S)).find(function(e){return inside(e,x,y);});
+      if(m) return m;
+    }
+    return null;
+  }
+  function play(e){
+    var v=e.tagName==='VIDEO'?e:e.querySelector('video[data-slim]');
+    if(!v){
+      v=document.createElement('video');
+      v.setAttribute('data-slim','1');
+      v.src=e.getAttribute('data-video-url');
+      v.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;background:#000;z-index:9';
+      if(getComputedStyle(e).position==='static') e.style.position='relative';
+      e.appendChild(v);
+    } else if(!v.paused){ v.pause(); return; }
+    document.querySelectorAll('video').forEach(function(o){if(o!==v) o.pause();});
+    v.loop=false; v.muted=false; v.setAttribute('playsinline','');
+    var p=v.play(); if(p) p.catch(function(){});
+  }
+  function at(x,y){var e=find(x,y); if(e) play(e); return !!e;}
+  window.slimVideo={at:at};
+  document.addEventListener('click',function(ev){
+    if(at(ev.clientX,ev.clientY)){ev.preventDefault();ev.stopImmediatePropagation();}
+  },true);
+  // Stops Facebook moving on to the next video.
+  document.addEventListener('ended',function(ev){ev.stopImmediatePropagation();},true);
+})();
+''';

@@ -1,6 +1,7 @@
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
 import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
 import 'package:slimsocial_for_facebook/utils/video_block.dart';
+import 'package:slimsocial_for_facebook/utils/video_inline.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -1090,6 +1091,9 @@ class _HomePageState extends ConsumerState<HomePage> {
   }
 
   Future<void> runJs() async {
+    if (!videosBlocked()) {
+      unawaited(_controller.runJavaScript(kInlineVideoScript));
+    }
     final hideAds = sp.getBool(SpKeys.hideAds) ?? true;
     final hidePymk = sp.getBool(SpKeys.hidePeopleYouMayKnow) ?? false;
 
