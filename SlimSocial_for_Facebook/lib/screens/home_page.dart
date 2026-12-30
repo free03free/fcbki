@@ -781,6 +781,9 @@ class _HomePageState extends ConsumerState<HomePage> {
                 case "refresh":
                   _controller.reload();
                   break;
+                case "groups":
+                  await Navigator.of(context).pushNamed("/groups");
+                  break;
                 case "settings":
                   if (await unlockSettingsIfNeeded(context) && mounted) {
                     await Navigator.of(context).pushNamed("/settings");
@@ -839,6 +842,14 @@ class _HomePageState extends ConsumerState<HomePage> {
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.share),
                   title: Text("share_url".tr().capitalize()),
+                ),
+              ),
+              const PopupMenuItem<String>(
+                value: "groups",
+                child: ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: Icon(Icons.groups),
+                  title: Text("مجموعاتي"),
                 ),
               ),
               PopupMenuItem<String>(

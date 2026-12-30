@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
 import 'package:app_links/app_links.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -189,6 +190,7 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
           : const HomePage(),
       routes: {
         "/settings": (context) => const SettingsPage(),
+        "/groups": (context) => const GroupsFeedPage(),
       },
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,
