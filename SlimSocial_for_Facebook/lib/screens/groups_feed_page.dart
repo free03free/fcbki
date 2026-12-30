@@ -170,7 +170,7 @@ class _GroupsFeedPageState extends State<GroupsFeedPage> {
     );
     if (ok != true || !mounted) return;
     final m = RegExp(r'facebook\.com/groups/([\w.\-]+)').firstMatch(url.text);
-    final label = name.text.trim().isEmpty ? m?[1] : name.text.trim();
+    final label = name.text.trim().isEmpty ? m?.group(1) : name.text.trim();
     if (m == null || _sources.any((s) => s['name'] == label)) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
