@@ -18,7 +18,7 @@ const _kKidScript = r'''
 window.slimKid=window.slimKid||(function(){
   var raf, box;
   function scroller(){
-    if(box && box.isConnected) return box;
+    if(box && box.isConnected && box.contains(document.elementFromPoint(innerWidth/2,innerHeight/2))) return box;
     var n=document.elementFromPoint(innerWidth/2,innerHeight/2);
     while(n && n!==document.body && n!==document.documentElement){
       if(n.scrollHeight>n.clientHeight+5 && /auto|scroll/.test(getComputedStyle(n).overflowY)) return box=n;
@@ -39,6 +39,26 @@ window.slimKid=window.slimKid||(function(){
         s*=Math.pow(0.998,dt);
         if(Math.abs(s)>30) raf=requestAnimationFrame(step);
       });
+    },
+    photo:function(x,y,w){
+      var k=innerWidth/w, n=document.elementFromPoint(x*k,y*k);
+      for(var i=0;n && i<3;i++,n=n.parentElement){
+        var img=n.tagName==='IMG'?n:n.querySelector('img');
+        if(img && img.offsetWidth>=100 && n.offsetWidth<=img.offsetWidth+8){img.click();return true;}
+      }
+      return false;
+    },
+    banner:function(){
+      function run(){
+        document.querySelectorAll('span,div,a,button').forEach(function(e){
+          if(e.children.length || !/^(فتح التطبيق|open app)$/i.test(e.textContent.trim())) return;
+          var n=e;
+          while(n.parentElement && n.parentElement!==document.body && n.parentElement.offsetHeight<120) n=n.parentElement;
+          n.style.setProperty('display','none','important');
+        });
+      }
+      new MutationObserver(run).observe(document.documentElement,{childList:true,subtree:true});
+      run();
     },
     more:function(x,y,w){
       var k=innerWidth/w, n=document.elementFromPoint(x*k,y*k);
@@ -68,6 +88,9 @@ class KidPage extends StatefulWidget {
 class _KidPageState extends State<KidPage> {
   late final WebViewController _web;
 
+  /// True while a tapped photo is open; only then may photo pages load.
+  bool _viewing = false;
+
   @override
   void initState() {
     super.initState();
@@ -88,6 +111,9 @@ class _KidPageState extends State<KidPage> {
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
             final path = Uri.tryParse(change.url ?? '')?.path ?? '';
+            if (_viewing &&
+                RegExp('photo|/posts/|permalink|story\\.php|media')
+                    .hasMatch(path)) return;
             if (path.isEmpty ||
                 kFeedPaths.contains(path) ||
                 path.contains('login') ||
@@ -106,6 +132,7 @@ class _KidPageState extends State<KidPage> {
             await _run(CustomJs.removeAdsObserver);
             await _run(hideListScript());
             await _run(controlScript());
+            await _run('$_kKidScript;window.slimKid.banner();');
           },
         ),
       )
@@ -123,6 +150,33 @@ class _KidPageState extends State<KidPage> {
 
   void _scroll(String call) => _run('$_kKidScript;window.slimKid.$call;');
 
+  Future<void> _tap(double x, double y, double width) async {
+    if (_viewing) return;
+    setState(() => _viewing = true);
+    var opened = false;
+    try {
+      final result = await _web.runJavaScriptReturningResult(
+        '$_kKidScript;window.slimKid.photo($x,$y,$width);',
+      );
+      opened = '$result' == 'true';
+    } catch (e) {
+      debugPrint('kid page: $e');
+    }
+    if (!opened && mounted) {
+      setState(() => _viewing = false);
+      _scroll('more($x,$y,$width)');
+    }
+  }
+
+  Future<void> _back() async {
+    if (await _web.canGoBack()) {
+      await _web.goBack();
+    } else {
+      await _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+    }
+    if (mounted) setState(() => _viewing = false);
+  }
+
   Future<void> _leave() async {
     if (!await unlockSettingsIfNeeded(context)) return;
     await sp.setBool('kid_mode', false);
@@ -133,15 +187,28 @@ class _KidPageState extends State<KidPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => WillPopScope(
+        onWillPop: () async {
+          if (!_viewing) return true;
+          await _back();
+          return false;
+        },
+        child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
           title: const Text('SlimSocial'),
           actions: [
+            if (_viewing)
+              IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _back,
+              ),
             IconButton(
               icon: const Icon(Icons.refresh),
-              onPressed: () =>
-                  _web.loadRequest(Uri.parse(PrefController.getHomePage())),
+              onPressed: () {
+                setState(() => _viewing = false);
+                _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+              },
             ),
             IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
           ],
@@ -159,14 +226,17 @@ class _KidPageState extends State<KidPage> {
                   onVerticalDragEnd: (d) => _scroll(
                     'fling(${-(d.primaryVelocity ?? 0)},${box.maxWidth})',
                   ),
-                  // Only "see more" is ever passed on to the page.
-                  onTapUp: (d) => _scroll(
-                    'more(${d.localPosition.dx},${d.localPosition.dy},${box.maxWidth})',
+                  // Only photos and "see more" are passed on to the page.
+                  onTapUp: (d) => _tap(
+                    d.localPosition.dx,
+                    d.localPosition.dy,
+                    box.maxWidth,
                   ),
                 ),
               ),
             ),
           ],
         ),
+      ),
       );
 }
