@@ -45,7 +45,7 @@ window.slimKid=window.slimKid||(function(){
   function locked(){
     var ok=/^\/(home\.php)?$/.test(location.pathname) ||
       (window.slimKid.free && !viewing) ||
-      (viewing && /^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+)/.test(location.pathname));
+      (viewing && window.slimKid.view.test(location.pathname));
     if(!ok) return true;
     var min=innerHeight*(viewing?0.3:0.85);
     return Array.from(document.querySelectorAll('video,[data-video-url]')).some(function(v){
@@ -54,6 +54,8 @@ window.slimKid=window.slimKid||(function(){
     });
   }
   return {
+    // What the "+N" tile may open: a photo, or the post holding all of them.
+    view:/^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+|(story|permalink)\.php$|groups\/[^\/]+\/(posts|permalink)\/[^\/]+|[^\/]+\/posts\/[^\/]+)/,
     stop:stop,
     drag:function(d,w,o){viewing=!!o; if(!locked()) scroller().scrollTop+=d*innerWidth/w;},
     fling:function(v,w,o){
@@ -67,11 +69,31 @@ window.slimKid=window.slimKid||(function(){
         if(Math.abs(s)>30) raf=requestAnimationFrame(step);
       });
     },
-    // Strict: only the "+N" tile of a photo grid opens, since its other
-    // photos cannot be seen. Every other picture ignores the tap.
+    // Strict: only a photo grid opens (its "+N" tile, or any tile of two or
+    // more photos side by side). A single picture ignores the tap.
     photo:function(x,y,w){
       var k=innerWidth/w, px=x*k, py=y*k, hit=document.elementFromPoint(px,py);
       if(!hit) return false;
+      function inside(r){return px>=r.left && px<=r.right && py>=r.top && py<=r.bottom;}
+      // The part of a picture that shows: a tile may crop a larger image.
+      function shown(e){
+        var r=e.getBoundingClientRect(), o={left:r.left,right:r.right,top:r.top,bottom:r.bottom};
+        for(var n=e.parentElement;n && n!==document.body;n=n.parentElement){
+          if(getComputedStyle(n).overflow==='visible') continue;
+          var c=n.getBoundingClientRect();
+          o.left=Math.max(o.left,c.left);o.right=Math.min(o.right,c.right);
+          o.top=Math.max(o.top,c.top);o.bottom=Math.min(o.bottom,c.bottom);
+        }
+        return o;
+      }
+      function open(tile){
+        var a=hit.closest('a[href]');
+        if(a && !window.slimKid.view.test(a.pathname)) return false;
+        var sc=scroller(), post=tile.closest('[data-tracking-duration-id]');
+        window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
+          id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
+        hit.click();return true;
+      }
       var count=/^(\+[0-9٠-٩۰-۹]+|[0-9٠-٩۰-۹]+\+)$/;
       var labels=Array.from(document.querySelectorAll('span,div')).filter(function(e){
         return !e.children.length && count.test(e.textContent.replace(/[\s\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g,''));
@@ -80,16 +102,22 @@ window.slimKid=window.slimKid||(function(){
         var tile=labels[i];
         for(var j=0;j<6 && tile && !tile.querySelector('img');j++) tile=tile.parentElement;
         if(!tile || !tile.querySelector('img') || tile.offsetWidth>innerWidth*0.7) continue;
-        var r=tile.getBoundingClientRect();
-        if(px<r.left || px>r.right || py<r.top || py>r.bottom || !tile.contains(hit)) continue;
-        var a=hit.closest('a[href]');
-        if(a && !/^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+)/.test(a.pathname)) return false;
-        var sc=scroller(), post=tile.closest('[data-tracking-duration-id]');
-        window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
-          id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
-        hit.click();return true;
+        if(inside(tile.getBoundingClientRect()) && tile.contains(hit)) return open(tile);
       }
-      return false;
+      // Large pictures only: avatars and icons never make a grid.
+      var pics=Array.from(document.querySelectorAll('img')).map(function(e){return {el:e,r:shown(e)};})
+        .filter(function(p){return p.r.right-p.r.left>=innerWidth*0.25 && p.r.bottom-p.r.top>=80;});
+      var t=pics.filter(function(p){return inside(p.r);}).pop();
+      if(!t) return false;
+      var post=t.el.closest('[data-tracking-duration-id]');
+      var grid=pics.some(function(p){
+        if(p===t || p.el.closest('[data-tracking-duration-id]')!==post) return false;
+        var dx=Math.max(p.r.left-t.r.right,t.r.left-p.r.right);
+        var dy=Math.max(p.r.top-t.r.bottom,t.r.top-p.r.bottom);
+        // Neighbours: a thin gap on one axis, overlapping on the other.
+        return (dx>=-2 && dx<=12 && dy<0) || (dy>=-2 && dy<=12 && dx<0);
+      });
+      return grid ? open(t.el) : false;
     },
     back:function(){
       stop();
@@ -241,7 +269,7 @@ class _KidPageState extends State<KidPage> {
         NavigationDelegate(
           onNavigationRequest: (r) {
             final uri = Uri.parse(r.url);
-            if (_viewing && r.isMainFrame && _isPhotoPage(uri)) {
+            if (_viewing && r.isMainFrame && _isViewPage(uri)) {
               _openOver(uri);
               return NavigationDecision.prevent;
             }
@@ -271,7 +299,7 @@ class _KidPageState extends State<KidPage> {
             if (_isLink && _landed == null) return;
             final uri = Uri.tryParse(change.url ?? '') ?? Uri();
             final path = uri.path;
-            if (_viewing && _isPhotoPage(uri)) return;
+            if (_viewing && _isViewPage(uri)) return;
             if (path.isEmpty ||
                 _isHome(uri) ||
                 path.contains('login') ||
@@ -335,7 +363,7 @@ class _KidPageState extends State<KidPage> {
             _isHome(uri) ||
             path.contains('login') ||
             path.contains('checkpoint') ||
-            (_viewing && _isPhotoPage(uri)));
+            (_viewing && _isViewPage(uri)));
     if (allowed) return;
     setState(() {
       _photo = null;
@@ -352,9 +380,13 @@ class _KidPageState extends State<KidPage> {
     super.dispose();
   }
 
-  bool _isPhotoPage(Uri uri) =>
-      RegExp(r'^/(photo(\.php)?(/|$)|media/|[^/]+/photos/[^/]+/\d+)')
-          .hasMatch(uri.path);
+  /// Same list as `slimKid.view`. Only reachable while [_viewing], where taps
+  /// are ignored, so a post opened this way is scroll only.
+  bool _isViewPage(Uri uri) => RegExp(
+        r'^/(photo(\.php)?(/|$)|media/|[^/]+/photos/[^/]+/\d+|'
+        r'(story|permalink)\.php$|groups/[^/]+/(posts|permalink)/[^/]+|'
+        r'[^/]+/posts/[^/]+)',
+      ).hasMatch(uri.path);
 
   void _openOver(Uri uri) {
     final view = WebViewController()
@@ -374,7 +406,7 @@ class _KidPageState extends State<KidPage> {
             }
             return next.scheme == 'https' &&
                     next.host.endsWith('.facebook.com') &&
-                    _isPhotoPage(next)
+                    _isViewPage(next)
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent;
           },
