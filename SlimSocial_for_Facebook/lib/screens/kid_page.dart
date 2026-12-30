@@ -199,6 +199,37 @@ class _KidPageState extends State<KidPage> {
 
   bool get _isLink => widget.url != null;
 
+  /// Facebook may rename a page's address shortly after it loads.
+  DateTime _settleUntil = DateTime(0);
+
+  /// While a saved link is still loading, its new address is its own.
+  bool _settle(Uri uri) {
+    if (!_isLink ||
+        _viewing ||
+        DateTime.now().isAfter(_settleUntil) ||
+        !_isSite(uri.host) ||
+        !_isViewPage(uri) ||
+        uri.path.contains('login') ||
+        uri.path.contains('checkpoint')) return false;
+    _landed = uri;
+    return true;
+  }
+
+  bool get _inFront {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return state == null || state == AppLifecycleState.resumed;
+  }
+
+  DateTime _noticed = DateTime(0);
+
+  /// At most one notice every 15 seconds, and none outside the app.
+  void _notice(String text) {
+    final now = DateTime.now();
+    if (!_inFront || now.difference(_noticed).inSeconds < 15) return;
+    _noticed = now;
+    showToast(text);
+  }
+
   static bool _isFacebook(String host) =>
       host == 'facebook.com' || host.endsWith('.facebook.com');
 
@@ -278,6 +309,7 @@ class _KidPageState extends State<KidPage> {
             final allowed = facebook &&
                 (!r.isMainFrame ||
                     _isHome(uri) ||
+                    _settle(uri) ||
                     // Lets the link's first load follow its redirects.
                     (_isLink && _landed == null) ||
                     uri.path.contains('login') ||
@@ -288,11 +320,12 @@ class _KidPageState extends State<KidPage> {
               }
               return NavigationDecision.navigate;
             }
-            if (r.isMainFrame) showToast('مُنعت صفحة: ${uri.path}');
+            if (r.isMainFrame) _notice('مُنعت صفحة: ${uri.path}');
             if (_viewing && mounted) setState(() => _viewing = false);
             return NavigationDecision.prevent;
           },
           onPageStarted: (_) {
+            _settleUntil = DateTime.now().add(const Duration(seconds: 20));
             if (mounted) _shield();
             _blockVideos();
           },
@@ -306,11 +339,13 @@ class _KidPageState extends State<KidPage> {
             if (path.isEmpty ||
                 _isHome(uri) ||
                 path.contains('login') ||
-                path.contains('checkpoint')) return;
-            showToast('أُغلقت صفحة: $path');
+                path.contains('checkpoint') ||
+                _settle(uri)) return;
+            _notice('أُغلقت صفحة: $path');
             _web.loadRequest(Uri.parse(_start));
           },
           onPageFinished: (url) async {
+            _settleUntil = DateTime.now().add(const Duration(seconds: 8));
             if (_isLink) {
               _landed ??= Uri.tryParse(url);
               unawaited(LinkIcons.capture(_web, widget.url!));
@@ -351,7 +386,7 @@ class _KidPageState extends State<KidPage> {
   }
 
   Future<void> _enforce() async {
-    if (_isLink && _landed == null) return;
+    if (!_inFront || (_isLink && _landed == null)) return;
     final view = _photo ?? _web;
     // Only photos are meant to be open here: nothing may play in a viewer.
     if (_viewing) {
@@ -368,8 +403,8 @@ class _KidPageState extends State<KidPage> {
             path.contains('login') ||
             path.contains('checkpoint') ||
             (_viewing && (path == '/' || _isViewPage(uri))));
-    if (allowed) return;
-    showToast('أُغلقت صفحة: $path');
+    if (allowed || _settle(uri)) return;
+    _notice('أُغلقت صفحة: $path');
     setState(() {
       _photo = null;
       _viewing = false;
