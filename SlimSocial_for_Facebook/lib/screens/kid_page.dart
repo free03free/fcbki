@@ -16,6 +16,7 @@ import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:slimsocial_for_facebook/utils/ad_filter.dart';
 import 'package:slimsocial_for_facebook/utils/js.dart';
 import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
+import 'package:slimsocial_for_facebook/utils/utils.dart';
 import 'package:slimsocial_for_facebook/utils/video_block.dart';
 import 'package:slimsocial_for_facebook/utils/video_inline.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
@@ -45,7 +46,7 @@ window.slimKid=window.slimKid||(function(){
   function locked(){
     var ok=/^\/(home\.php)?$/.test(location.pathname) ||
       (window.slimKid.free && !viewing) ||
-      (viewing && window.slimKid.view.test(location.pathname));
+      (viewing && !/^\/(reels?|watch|stories)(\/|$)|\/videos\//.test(location.pathname));
     if(!ok) return true;
     var min=innerHeight*(viewing?0.3:0.85);
     return Array.from(document.querySelectorAll('video,[data-video-url]')).some(function(v){
@@ -287,6 +288,7 @@ class _KidPageState extends State<KidPage> {
               }
               return NavigationDecision.navigate;
             }
+            if (r.isMainFrame) showToast('مُنعت صفحة: ${uri.path}');
             if (_viewing && mounted) setState(() => _viewing = false);
             return NavigationDecision.prevent;
           },
@@ -304,6 +306,7 @@ class _KidPageState extends State<KidPage> {
                 _isHome(uri) ||
                 path.contains('login') ||
                 path.contains('checkpoint')) return;
+            showToast('أُغلقت صفحة: $path');
             _web.loadRequest(Uri.parse(_start));
           },
           onPageFinished: (url) async {
@@ -365,6 +368,7 @@ class _KidPageState extends State<KidPage> {
             path.contains('checkpoint') ||
             (_viewing && _isViewPage(uri)));
     if (allowed) return;
+    showToast('أُغلقت صفحة: $path');
     setState(() {
       _photo = null;
       _viewing = false;
@@ -380,13 +384,13 @@ class _KidPageState extends State<KidPage> {
     super.dispose();
   }
 
-  /// Same list as `slimKid.view`. Only reachable while [_viewing], where taps
-  /// are ignored, so a post opened this way is scroll only.
-  bool _isViewPage(Uri uri) => RegExp(
-        r'^/(photo(\.php)?(/|$)|media/|[^/]+/photos/[^/]+/\d+|'
-        r'(story|permalink)\.php$|groups/[^/]+/(posts|permalink)/[^/]+|'
-        r'[^/]+/posts/[^/]+)',
-      ).hasMatch(uri.path);
+  /// What may stay open after a tap on a photo grid. Facebook uses many
+  /// addresses for an album, so any page but the feed and video sections is
+  /// accepted: taps are ignored while [_viewing], so it is scroll only.
+  bool _isViewPage(Uri uri) =>
+      uri.path.isNotEmpty &&
+      !kFeedPaths.contains(uri.path) &&
+      !RegExp(r'^/(reels?|watch|stories)(/|$)|/videos/').hasMatch(uri.path);
 
   void _openOver(Uri uri) {
     final view = WebViewController()
