@@ -146,8 +146,8 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
 
     if (widget.groups &&
         !(uri.host.endsWith('facebook.com') &&
-            RegExp(r'^/(groups|share)/').hasMatch(uri.path))) {
-      showToast('استخدم رابط مجموعة فيسبوك');
+            uri.path.length > 1)) {
+      showToast('استخدم رابط مجموعة أو صفحة فيسبوك');
       return;
     }
 
@@ -224,7 +224,8 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     final uri = Uri.tryParse(url);
     final host = uri?.host ?? '';
     if (!_opensInFeed(url)) return host;
-    return uri!.path.startsWith('/groups/') ? 'مجموعة' : 'فيسبوك';
+    if (uri!.path.startsWith('/groups/')) return 'مجموعة';
+    return widget.groups ? 'صفحة' : 'فيسبوك';
   }
 
   Widget _tile(int i) {
