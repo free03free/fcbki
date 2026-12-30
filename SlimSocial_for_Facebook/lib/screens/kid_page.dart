@@ -44,9 +44,19 @@ window.slimKid=window.slimKid||(function(){
       var k=innerWidth/w, n=document.elementFromPoint(x*k,y*k);
       for(var i=0;n && i<3;i++,n=n.parentElement){
         var img=n.tagName==='IMG'?n:n.querySelector('img');
-        if(img && img.offsetWidth>=100 && n.offsetWidth<=img.offsetWidth+8){img.click();return true;}
+        if(img && img.offsetWidth>=100 && n.offsetWidth<=img.offsetWidth+8){var sc=scroller();window.slimKid.spot=[sc,sc.scrollTop];img.click();return true;}
       }
       return false;
+    },
+    back:function(){
+      var b=Array.from(document.querySelectorAll('[aria-label]')).find(function(e){
+        return e.offsetParent && /^(رجوع|عودة|السابق|إغلاق|back|close)$/i.test(e.getAttribute('aria-label').trim());
+      });
+      if(b) b.click(); else history.back();
+      var p=window.slimKid.spot;
+      if(p) [300,900,1600].forEach(function(t){setTimeout(function(){
+        if(p[0].isConnected && p[0].scrollTop<5) p[0].scrollTop=p[1];
+      },t);});
     },
     banner:function(){
       function run(){
@@ -91,6 +101,9 @@ class _KidPageState extends State<KidPage> {
   /// True while a tapped photo is open; only then may photo pages load.
   bool _viewing = false;
 
+  /// A photo that needs a whole new page opens here, over the untouched feed.
+  WebViewController? _photo;
+
   @override
   void initState() {
     super.initState();
@@ -101,6 +114,10 @@ class _KidPageState extends State<KidPage> {
         NavigationDelegate(
           onNavigationRequest: (r) {
             final uri = Uri.parse(r.url);
+            if (_viewing && r.isMainFrame && _isPhotoPage(uri)) {
+              _openOver(uri);
+              return NavigationDecision.prevent;
+            }
             return uri.scheme == 'https' &&
                     (uri.host == 'facebook.com' ||
                         uri.host.endsWith('.facebook.com'))
@@ -111,9 +128,7 @@ class _KidPageState extends State<KidPage> {
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
             final path = Uri.tryParse(change.url ?? '')?.path ?? '';
-            if (_viewing &&
-                RegExp('photo|/posts/|permalink|story\\.php|media')
-                    .hasMatch(path)) return;
+            if (_viewing && _isPhotoPage(Uri(path: path))) return;
             if (path.isEmpty ||
                 kFeedPaths.contains(path) ||
                 path.contains('login') ||
@@ -139,10 +154,34 @@ class _KidPageState extends State<KidPage> {
       ..loadRequest(Uri.parse(PrefController.getHomePage()));
   }
 
+  bool _isPhotoPage(Uri uri) =>
+      RegExp('photo|/posts/|permalink|story\\.php|media').hasMatch(uri.path);
+
+  void _openOver(Uri uri) {
+    final view = WebViewController()
+      ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..setUserAgent(PrefController.getUserAgent())
+      ..setNavigationDelegate(
+        NavigationDelegate(
+          onNavigationRequest: (r) {
+            final next = Uri.parse(r.url);
+            return next.scheme == 'https' &&
+                    next.host.endsWith('.facebook.com') &&
+                    _isPhotoPage(next)
+                ? NavigationDecision.navigate
+                : NavigationDecision.prevent;
+          },
+          onPageStarted: (_) => _run(kBlockVideosScript),
+        ),
+      )
+      ..loadRequest(uri);
+    setState(() => _photo = view);
+  }
+
   Future<void> _run(String? js) async {
     if (js == null) return;
     try {
-      await _web.runJavaScript(js);
+      await (_photo ?? _web).runJavaScript(js);
     } catch (e) {
       debugPrint('kid page: $e');
     }
@@ -168,12 +207,17 @@ class _KidPageState extends State<KidPage> {
     }
   }
 
+  // Never reloads the feed: the reader returns to the same post.
   Future<void> _back() async {
-    if (await _web.canGoBack()) {
-      await _web.goBack();
-    } else {
-      await _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+    if (_photo != null) {
+      setState(() {
+        _photo = null;
+        _viewing = false;
+      });
+      return;
     }
+    await _run('$_kKidScript;window.slimKid.back();');
+    await Future<void>.delayed(const Duration(milliseconds: 800));
     if (mounted) setState(() => _viewing = false);
   }
 
@@ -206,7 +250,10 @@ class _KidPageState extends State<KidPage> {
             IconButton(
               icon: const Icon(Icons.refresh),
               onPressed: () {
-                setState(() => _viewing = false);
+                setState(() {
+                  _viewing = false;
+                  _photo = null;
+                });
                 _web.loadRequest(Uri.parse(PrefController.getHomePage()));
               },
             ),
@@ -216,6 +263,13 @@ class _KidPageState extends State<KidPage> {
         body: Stack(
           children: [
             WebViewWidget(controller: _web),
+            if (_photo != null)
+              Positioned.fill(
+                child: WebViewWidget(
+                  key: ObjectKey(_photo),
+                  controller: _photo!,
+                ),
+              ),
             Positioned.fill(
               child: LayoutBuilder(
                 builder: (context, box) => GestureDetector(
