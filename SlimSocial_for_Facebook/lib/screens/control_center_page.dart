@@ -11,9 +11,11 @@ const _page = {
   'composer': 'مربع كتابة منشور',
   'images': 'صور المنشورات',
   'tabs': 'شريط أقسام فيسبوك',
+  'header': 'ترويسة فيسبوك: البحث والقائمة',
 };
 
 const _app = {
+  'more': 'زر النقاط الثلاث (الإعدادات بضغطة مطولة على الشريط)',
   'home': 'زر الرئيسية',
   'title': 'اسم التطبيق',
   'top': 'القائمة: إلى الأعلى',
@@ -43,7 +45,26 @@ String? controlScript() {
   if(on.indexOf('images')>=0) css+='div[data-tracking-duration-id] img,div[role="article"] img{visibility:hidden!important}';
   if(on.indexOf('tabs')>=0) css+='[role="tablist"],[role="tab"]{display:none!important}';
   var s=document.createElement('style'); s.textContent=css; document.head.appendChild(s);
+  // A row is found through one thing inside it, then hidden as a whole.
+  function row(e,max){
+    while(e.parentElement && e.parentElement!==document.body &&
+          e.parentElement.getAttribute('data-type')!=='vscroller' &&
+          e.parentElement.offsetHeight<=max) e=e.parentElement;
+    e.style.setProperty('display','none','important');
+  }
+  function extra(){
+    document.querySelectorAll('span,div,[aria-label]').forEach(function(e){
+      var a=(e.getAttribute('aria-label')||'').trim().toLowerCase();
+      var t=e.children.length?'':e.textContent.trim().toLowerCase();
+      if(on.indexOf('composer')>=0 && /^(انشر تحديث|بم تفكر|بمَ تفكر|what's on your mind)/.test(t||a)) row(e,160);
+      if(on.indexOf('header')>=0){
+        var top=e.getBoundingClientRect().top;
+        if(e.offsetParent && top<120 && (t==='facebook' || /^(facebook|القائمة|menu|بحث|البحث|search)/.test(a))) row(e,90);
+      }
+    });
+  }
   function run(){
+    extra();
     document.querySelectorAll('[aria-label]').forEach(function(e){
       var a=e.getAttribute('aria-label').trim().toLowerCase();
       on.forEach(function(k){

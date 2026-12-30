@@ -104,9 +104,12 @@ class _KidPageState extends State<KidPage> {
   /// A photo that needs a whole new page opens here, over the untouched feed.
   WebViewController? _photo;
 
+  Timer? _watch;
+
   @override
   void initState() {
     super.initState();
+    _watch = Timer.periodic(const Duration(seconds: 1), (_) => _enforce());
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(PrefController.getUserAgent())
@@ -152,6 +155,33 @@ class _KidPageState extends State<KidPage> {
         ),
       )
       ..loadRequest(Uri.parse(PrefController.getHomePage()));
+  }
+
+  Future<void> _enforce() async {
+    final view = _photo ?? _web;
+    final uri = Uri.tryParse(await view.currentUrl() ?? '');
+    if (!mounted || uri == null || uri.host.isEmpty) return;
+    final facebook =
+        uri.host == 'facebook.com' || uri.host.endsWith('.facebook.com');
+    final path = uri.path;
+    final allowed = facebook &&
+        (path.isEmpty ||
+            kFeedPaths.contains(path) ||
+            path.contains('login') ||
+            path.contains('checkpoint') ||
+            (_viewing && _isPhotoPage(uri)));
+    if (allowed) return;
+    setState(() {
+      _photo = null;
+      _viewing = false;
+    });
+    await _web.loadRequest(Uri.parse(PrefController.getHomePage()));
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    super.dispose();
   }
 
   bool _isPhotoPage(Uri uri) =>

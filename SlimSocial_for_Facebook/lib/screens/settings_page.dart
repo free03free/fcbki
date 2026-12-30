@@ -357,6 +357,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     if (!context.mounted) return;
                     await Navigator.of(context).pushAndRemoveUntil(
                       MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: 'kid'),
                         builder: (_) => const KidPage(),
                       ),
                       (route) => false,

@@ -82,7 +82,9 @@ class _SettingsLockPageState extends State<SettingsLockPage> {
 Future<bool> unlockSettingsIfNeeded(BuildContext context) async {
   if (!SettingsLock.isEnabled()) return true;
   final unlocked = await Navigator.of(context).push<bool>(
-    MaterialPageRoute<bool>(builder: (context) => const SettingsLockPage()),
+    MaterialPageRoute<bool>(
+      settings: const RouteSettings(name: 'pin'),
+      builder: (context) => const SettingsLockPage()),
   );
   return unlocked ?? false;
 }

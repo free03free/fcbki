@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/utils/kid_guard.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'dart:async';
 
@@ -191,6 +192,7 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
           : PrefController.usesAdvancedInterface()
           ? const PublicLinksPage()
           : const HomePage(),
+      navigatorObservers: [KidGuard()],
       routes: {
         "/settings": (context) => const SettingsPage(),
         "/groups": (context) => const GroupsFeedPage(),

@@ -745,9 +745,22 @@ class _HomePageState extends ConsumerState<HomePage> {
           icon: const Icon(Icons.home),
         ),
         centerTitle: true,
+        // A long press opens Settings, so hiding the menu never locks anyone out.
         title: GestureDetector(
-          child: Text(isHidden('title') ? '' : 'SlimSocial'),
+          behavior: HitTestBehavior.opaque,
           onTap: () => _controller.scrollTo(0, 0),
+          onLongPress: () async {
+            if (await unlockSettingsIfNeeded(context) && mounted) {
+              await Navigator.of(context).pushNamed('/settings');
+            }
+          },
+          child: SizedBox(
+            width: double.infinity,
+            height: kToolbarHeight,
+            child: Center(
+              child: Text(isHidden('title') ? '' : 'SlimSocial'),
+            ),
+          ),
         ),
         backgroundColor: CustomCss.darkThemeCss.isEnabled()
             ? FacebookColors.darkBlue
@@ -788,6 +801,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               },
               icon: Image.asset('assets/icons/ic_messenger.png', height: 22),
             ),
+          if (!isHidden('more'))
           PopupMenuButton<String>(
             onSelected: (item) async {
               switch (item) {
