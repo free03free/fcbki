@@ -79,6 +79,10 @@ android {
             // installing a debug build onto a real phone means uninstalling the
             // real app first — taking its Facebook session and settings with it.
             applicationIdSuffix = ".debug"
+            // A fixed key, when there is one, lets each build install over the last.
+            if (useCodemagicSigning || useLocalSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             versionNameSuffix = "-debug"
         }
     }

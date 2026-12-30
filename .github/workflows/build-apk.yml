@@ -43,13 +43,25 @@ jobs:
         working-directory: SlimSocial_for_Facebook
         run: flutter pub get
 
+      # Without a fixed key every run signs with a new one, and Android then
+      # refuses to install the APK over the previous one.
+      - name: Restore the signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::The KEYSTORE_BASE64 secret is missing"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/app.keystore"
+
       - name: Build debug APK
         working-directory: SlimSocial_for_Facebook
-        # Debug: signs with Flutter's own auto-generated debug key, so it
-        # builds and installs with nothing else to configure. A release
-        # build needs a signing key (CM_KEYSTORE_* secrets or a committed
-        # key.properties, see android/app/build.gradle.kts) which this
-        # workflow does not set up.
+        env:
+          CM_KEYSTORE_PATH: ${{ runner.temp }}/app.keystore
+          CM_KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          CM_KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          CM_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: flutter build apk --debug
 
       - name: Upload the APK

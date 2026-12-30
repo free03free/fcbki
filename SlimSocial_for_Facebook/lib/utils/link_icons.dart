@@ -44,6 +44,26 @@ class LinkIcons {
     return data == null ? null : base64Decode(data);
   }
 
+  /// Downloads [src] and keeps it as the picture of [link].
+  static Future<bool> save(String link, String src) async {
+    if (!src.startsWith('https://')) return false;
+    final client = HttpClient();
+    try {
+      final request = await client.getUrl(Uri.parse(src));
+      final response = await request.close();
+      if (response.statusCode != 200) return false;
+      final bytes = await consolidateHttpClientResponseBytes(response);
+      if (bytes.length > 500 * 1024) return false;
+      await sp.setString(_key(link), base64Encode(bytes));
+      return true;
+    } catch (e) {
+      debugPrint('link icon: $e');
+      return false;
+    } finally {
+      client.close();
+    }
+  }
+
   /// Fetches a picture only for a link that has none, unless [force] is set.
   /// True when a picture was saved.
   static Future<bool> capture(
@@ -64,18 +84,7 @@ class LinkIcons {
         var src = '${await web.runJavaScriptReturningResult(_kFindIcon)}';
         if (src.startsWith('"')) src = jsonDecode(src) as String;
         if (!src.startsWith('https://')) continue;
-        final client = HttpClient();
-        try {
-          final request = await client.getUrl(Uri.parse(src));
-          final response = await request.close();
-          if (response.statusCode != 200) return false;
-          final bytes = await consolidateHttpClientResponseBytes(response);
-          if (bytes.length > 500 * 1024) return false;
-          await sp.setString(_key(link), base64Encode(bytes));
-        } finally {
-          client.close();
-        }
-        return true;
+        return await save(link, src);
       }
     } catch (e) {
       debugPrint('link icon: $e');

@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/import_groups_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
 import 'dart:async';
@@ -262,6 +263,18 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 child: Text(_title),
               ),
         actions: [
+          if (widget.manage && widget.groups)
+            IconButton(
+              tooltip: 'استيراد من حسابي',
+              icon: const Icon(Icons.group_add),
+              onPressed: () => Navigator.of(context)
+                  .push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ImportGroupsPage(),
+                    ),
+                  )
+                  .then(_refresh),
+            ),
           if (widget.manage && widget.groups)
             IconButton(
               tooltip: 'تسجيل الدخول إلى فيسبوك',
