@@ -802,7 +802,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               },
               icon: Image.asset('assets/icons/ic_messenger.png', height: 22),
             ),
-          if (!isHidden('more'))
+          if (sp.getBool('show_more_menu') ?? false)
           PopupMenuButton<String>(
             onSelected: (item) async {
               switch (item) {

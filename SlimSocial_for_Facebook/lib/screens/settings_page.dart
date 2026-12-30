@@ -347,6 +347,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.link_off),
                   title: const Text('حجب الروابط خارج فيسبوك'),
                 ),
+                SettingsTile.navigation(
+                  onPressed: (context) =>
+                      Navigator.of(context).pushNamed('/groups'),
+                  leading: const Icon(Icons.groups),
+                  title: const Text('مجموعاتي'),
+                ),
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
