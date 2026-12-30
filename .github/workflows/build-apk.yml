@@ -1,0 +1,60 @@
+name: Build APK
+
+# Runs on GitHub's own servers, not on the phone this project card describes:
+# that device has no Flutter SDK at all (only a plain Android SDK), and
+# SlimSocial_for_Facebook/android/settings.gradle.kts fails immediately
+# without one (it reads flutter.sdk from local.properties). GitHub's runner
+# has the Flutter SDK, a full Android SDK/NDK and no 512 MB JVM cap, so this
+# is the supported way to get an installable APK out of this repo.
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  # Lets you trigger a build by hand from the Actions tab, with no push
+  # needed.
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repo
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          # Pinned to the version this project is built and commented
+          # against (see .fvmrc and the Kotlin-plugin-version comment in
+          # SlimSocial_for_Facebook/android/settings.gradle.kts) rather than
+          # "stable", so the build Gradle config this repo ships matches the
+          # Flutter Gradle plugin it runs against.
+          flutter-version: "3.44.8"
+          channel: stable
+          cache: true
+
+      - name: Install Dart/Flutter dependencies
+        working-directory: SlimSocial_for_Facebook
+        run: flutter pub get
+
+      - name: Build debug APK
+        working-directory: SlimSocial_for_Facebook
+        # Debug: signs with Flutter's own auto-generated debug key, so it
+        # builds and installs with nothing else to configure. A release
+        # build needs a signing key (CM_KEYSTORE_* secrets or a committed
+        # key.properties, see android/app/build.gradle.kts) which this
+        # workflow does not set up.
+        run: flutter build apk --debug
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: slimsocial-debug-apk
+          path: SlimSocial_for_Facebook/build/app/outputs/flutter-apk/app-debug.apk
+          if-no-files-found: error
