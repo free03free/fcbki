@@ -14,6 +14,21 @@ class PrefController {
   /// The reader's own saved public links, oldest first. Corrupted or
   /// foreign storage is treated as empty rather than thrown: this list is
   /// convenience, not anything worth crashing the settings screen over.
+  static List<NamedFbLink> getGroupLinks() {
+    try {
+      return (jsonDecode(sp.getString('groups_sources') ?? '[]') as List)
+          .map((e) => NamedFbLink.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  static Future<void> saveGroupLinks(List<NamedFbLink> links) => sp.setString(
+        'groups_sources',
+        jsonEncode(links.map((l) => l.toJson()).toList()),
+      );
+
   static List<NamedFbLink> getCustomPublicLinks() {
     final raw = sp.getString(SpKeys.customPublicLinks);
     if (raw == null || raw.isEmpty) return [];

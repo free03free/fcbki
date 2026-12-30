@@ -2,7 +2,6 @@ import 'package:slimsocial_for_facebook/utils/kid_guard.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'dart:async';
 
-import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
 import 'package:app_links/app_links.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
@@ -35,7 +34,11 @@ Future<void> _openKidLink(Uri uri) async {
   final navigator = _navigator.currentState!;
   unawaited(
     navigator.pushAndRemoveUntil(
-      MaterialPageRoute<void>(builder: (_) => const PublicLinksPage()),
+      MaterialPageRoute<void>(
+        builder: (_) => PublicLinksPage(
+          groups: sp.getBool('start_on_groups') ?? false,
+        ),
+      ),
       (route) => false,
     ),
   );
@@ -87,7 +90,8 @@ Future<void> _startApp() async {
   // Subscribe to all events when app is started.
   _appLinks.uriLinkStream.listen((uri) {
     debugPrint("Received uri: $uri");
-    if ((sp.getBool('kid_public_links') ?? false) &&
+    if (((sp.getBool('kid_public_links') ?? false) ||
+            (sp.getBool('kid_groups') ?? false)) &&
         !(sp.getBool('kid_mode') ?? false)) {
       unawaited(_openKidLink(uri));
       return;
@@ -224,13 +228,15 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
       // original feed, or a named list of public links first (#SLIMSOCIAL-UI).
       home: (sp.getBool('kid_mode') ?? false)
           ? const KidPage()
+          : (sp.getBool('start_on_groups') ?? false)
+          ? const PublicLinksPage(groups: true)
           : PrefController.usesAdvancedInterface()
           ? const PublicLinksPage()
           : const HomePage(),
       navigatorObservers: [KidGuard()],
       routes: {
         "/settings": (context) => const SettingsPage(),
-        "/groups": (context) => const GroupsFeedPage(),
+        "/groups": (context) => const PublicLinksPage(groups: true),
       },
       localizationsDelegates: context.localizationDelegates,
       supportedLocales: context.supportedLocales,

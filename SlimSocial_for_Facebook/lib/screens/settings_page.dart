@@ -3,7 +3,6 @@ import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
-import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
 import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
 import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
@@ -411,9 +410,37 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.link_off),
                   title: const Text('حجب الروابط خارج فيسبوك'),
                 ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('start_on_groups', value);
+                    });
+                  },
+                  initialValue: sp.getBool('start_on_groups') ?? false,
+                  leading: const Icon(Icons.home_outlined),
+                  title: const Text('فتح مجموعاتي عند التشغيل'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    if (value && !SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    setState(() {
+                      sp.setBool('kid_groups', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_groups') ?? false,
+                  leading: const Icon(Icons.child_friendly),
+                  title: const Text('وضع الطفل في مجموعاتي'),
+                ),
                 SettingsTile.navigation(
-                  onPressed: (context) =>
-                      Navigator.of(context).pushNamed('/groups'),
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const PublicLinksPage(manage: true, groups: true),
+                    ),
+                  ),
                   leading: const Icon(Icons.groups),
                   title: const Text('مجموعاتي'),
                 ),

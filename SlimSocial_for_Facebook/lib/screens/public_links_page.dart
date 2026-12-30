@@ -27,7 +27,11 @@ bool _opensInFeed(String url) {
 /// see the note on [kDefaultPublicFbLinks] — plus whatever the reader has
 /// added themselves after checking it loads without a prompt to sign in.
 class PublicLinksPage extends ConsumerStatefulWidget {
-  const PublicLinksPage({this.manage = false, super.key});
+  const PublicLinksPage({this.manage = false, this.groups = false, super.key});
+
+  /// "My groups": the same screen over its own list. Those links need the
+  /// reader's Facebook sign-in.
+  final bool groups;
 
   /// True only when opened from Settings: links can be added, edited, deleted.
   final bool manage;
@@ -37,14 +41,28 @@ class PublicLinksPage extends ConsumerStatefulWidget {
 }
 
 class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
-  List<NamedFbLink> get _customLinks => PrefController.getCustomPublicLinks();
+  List<NamedFbLink> get _customLinks => widget.groups
+      ? PrefController.getGroupLinks()
+      : PrefController.getCustomPublicLinks();
+
+  String get _title =>
+      widget.groups ? 'مجموعاتي' : 'public_links'.tr().capitalize();
+
+  void _signIn() {
+    ref
+        .read(fbWebViewProvider.notifier)
+        .updateUrl(PrefController.getHomePage());
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(builder: (_) => const HomePage()),
+    );
+  }
 
   void _refresh(Object? _) {
     if (mounted) setState(() {});
   }
 
   void _openLink(NamedFbLink link) {
-    if (!widget.manage && (sp.getBool('kid_public_links') ?? false)) {
+    if (!widget.manage && (sp.getBool(widget.groups ? 'kid_groups' : 'kid_public_links') ?? false)) {
       final saved = Uri.parse(link.url);
       // Saved links open here whatever their site, under the same limits.
       if (!(saved.scheme == 'https' || saved.scheme == 'http') ||
@@ -125,8 +143,19 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
       return;
     }
 
+    if (widget.groups &&
+        !(uri.host.endsWith('facebook.com') &&
+            RegExp(r'^/(groups|share)/').hasMatch(uri.path))) {
+      showToast('استخدم رابط مجموعة فيسبوك');
+      return;
+    }
+
     final link = NamedFbLink.custom(customName: name, url: uri.toString());
-    if (index == null) {
+    if (widget.groups) {
+      final links = _customLinks;
+      index == null ? links.add(link) : links[index] = link;
+      await PrefController.saveGroupLinks(links);
+    } else if (index == null) {
       await PrefController.addCustomPublicLink(link);
     } else {
       await PrefController.updateCustomPublicLinkAt(index, link);
@@ -154,7 +183,11 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
       ),
     );
     if (sure != true) return;
-    await PrefController.removeCustomPublicLinkAt(index);
+    if (widget.groups) {
+      await PrefController.saveGroupLinks(_customLinks..removeAt(index));
+    } else {
+      await PrefController.removeCustomPublicLinkAt(index);
+    }
     setState(() {});
   }
 
@@ -223,11 +256,19 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     return Scaffold(
       appBar: AppBar(
         title: widget.manage
-            ? Text('public_links'.tr().capitalize())
+            ? Text(_title)
             : SettingsGesture(
                 onClosed: () => setState(() {}),
-                child: Text('public_links'.tr().capitalize()),
+                child: Text(_title),
               ),
+        actions: [
+          if (widget.manage && widget.groups)
+            IconButton(
+              tooltip: 'تسجيل الدخول إلى فيسبوك',
+              icon: const Icon(Icons.login),
+              onPressed: _signIn,
+            ),
+        ],
       ),
       floatingActionButton: widget.manage
           ? FloatingActionButton(

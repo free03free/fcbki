@@ -16,7 +16,10 @@ class LinkIconsRefreshPage extends StatefulWidget {
 }
 
 class _LinkIconsRefreshPageState extends State<LinkIconsRefreshPage> {
-  final _links = PrefController.getCustomPublicLinks()
+  final _links = [
+    ...PrefController.getCustomPublicLinks(),
+    ...PrefController.getGroupLinks(),
+  ]
       .where((l) => Uri.tryParse(l.url)?.host.endsWith('facebook.com') ?? false)
       .toList();
 

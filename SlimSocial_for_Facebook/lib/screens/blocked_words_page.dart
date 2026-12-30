@@ -54,7 +54,7 @@ String? blockedWordsScript(String home) {
   var leaving=false;
   function run(){
     if(!document.body) return;
-    if(/^\\/(home\\.php)?\$/.test(location.pathname)){
+    if(/^\\/(home\\.php|groups\\/[^\\/]+\\/?)?\$/.test(location.pathname)){
       leaving=false;
       document.querySelectorAll('div[data-tracking-duration-id],div[role="article"]').forEach(function(p){
         var bad=hit(textOf(p));
