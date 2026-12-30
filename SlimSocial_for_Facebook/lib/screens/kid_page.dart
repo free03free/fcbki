@@ -22,17 +22,6 @@ import 'package:slimsocial_for_facebook/utils/video_inline.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
-/// Pauses any video the moment it starts, while a photo is open.
-const _kPauseOnPlay = r'''
-window.slimNoPlay||(window.slimNoPlay=function(e){e.target.pause&&e.target.pause();},
-document.addEventListener('play',window.slimNoPlay,true),
-document.querySelectorAll('video').forEach(function(v){v.pause();}));''';
-
-/// Lets videos play again once the photo is closed.
-const _kAllowPlay = r'''
-window.slimNoPlay&&(document.removeEventListener('play',window.slimNoPlay,true),
-window.slimNoPlay=null);''';
-
 const _kKidScript = r'''
 window.slimKid=window.slimKid||(function(){
   var raf, box, timer, viewing=false;
@@ -200,7 +189,7 @@ class KidPage extends StatefulWidget {
   State<KidPage> createState() => _KidPageState();
 }
 
-class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
+class _KidPageState extends State<KidPage> {
   late final WebViewController _web;
 
   late final String _start = widget.url ?? PrefController.getHomePage();
@@ -220,7 +209,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         DateTime.now().isAfter(_settleUntil) ||
         !_isSite(uri.host) ||
         !_isViewPage(uri) ||
-        _isAuth(uri.path)) return false;
+        uri.path.contains('login') ||
+        uri.path.contains('checkpoint')) return false;
     _landed = uri;
     return true;
   }
@@ -239,10 +229,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     _noticed = now;
     showToast(text);
   }
-
-  /// Only Facebook's own sign-in pages, not any address holding these words.
-  static bool _isAuth(String path) =>
-      RegExp(r'^/(login|checkpoint)(\.php)?(/|$)').hasMatch(path);
 
   static bool _isFacebook(String host) =>
       host == 'facebook.com' || host.endsWith('.facebook.com');
@@ -281,26 +267,19 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// A photo that needs a whole new page opens here, over the untouched feed.
   WebViewController? _photo;
 
+  Timer? _watch;
+
   /// The page stays covered until the blocking scripts have been applied, so
   /// hidden things never show for a moment.
   bool _shielded = true;
   Timer? _shieldTimer;
 
-  /// The page took too long: it stays covered until a refresh succeeds.
-  bool _slow = false;
-
   void _shield() {
-    _shieldTimer?.cancel();
-    _shieldTimer = Timer(const Duration(seconds: 20), () {
-      if (mounted) setState(() => _slow = true);
-    });
-    setState(() {
-      _shielded = true;
-      _slow = false;
-    });
+    // Never stays covered for good if the page does not finish.
+    _reveal(const Duration(seconds: 20));
+    if (!_shielded) setState(() => _shielded = true);
   }
 
-  /// Called only after the blocking scripts have been applied.
   void _reveal(Duration after) {
     _shieldTimer?.cancel();
     _shieldTimer = Timer(after, () {
@@ -308,20 +287,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     });
   }
 
-  /// The photo layer has its own cover, for the same reason.
-  bool _photoShielded = true;
-
   /// A second back press while closing would leave the feed.
   bool _closing = false;
 
   @override
   void initState() {
     super.initState();
-    // Covers the first load too, so a stalled one shows the notice.
-    _shieldTimer = Timer(const Duration(seconds: 20), () {
-      if (mounted) setState(() => _slow = true);
-    });
-    WidgetsBinding.instance.addObserver(this);
+    _watch = Timer.periodic(const Duration(seconds: 1), (_) => _enforce());
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(PrefController.getUserAgent())
@@ -340,26 +312,22 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                     _settle(uri) ||
                     // Lets the link's first load follow its redirects.
                     (_isLink && _landed == null) ||
-                    _isAuth(uri.path));
+                    uri.path.contains('login') ||
+                    uri.path.contains('checkpoint'));
             if (allowed) {
               if (_viewing && _isHome(uri) && mounted) {
                 setState(() => _viewing = false);
-                unawaited(_run(_kAllowPlay, _web));
               }
               return NavigationDecision.navigate;
             }
             if (r.isMainFrame) _notice('مُنعت صفحة: ${uri.path}');
-            if (_viewing && mounted) {
-              setState(() => _viewing = false);
-              unawaited(_run(_kAllowPlay, _web));
-              unawaited(_enforce());
-            }
+            if (_viewing && mounted) setState(() => _viewing = false);
             return NavigationDecision.prevent;
           },
           onPageStarted: (_) {
             _settleUntil = DateTime.now().add(const Duration(seconds: 20));
             if (mounted) _shield();
-            _blockVideos(_web);
+            _blockVideos();
           },
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
@@ -370,7 +338,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             if (_viewing && (path == '/' || _isViewPage(uri))) return;
             if (path.isEmpty ||
                 _isHome(uri) ||
-                _isAuth(path) ||
+                path.contains('login') ||
+                path.contains('checkpoint') ||
                 _settle(uri)) return;
             _notice('أُغلقت صفحة: $path');
             _web.loadRequest(Uri.parse(_start));
@@ -381,13 +350,24 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               _landed ??= Uri.tryParse(url);
               unawaited(LinkIcons.capture(_web, widget.url!));
             }
-            await _blockVideos(_web);
+            await _blockVideos();
             if (!_noVideo) {
-              await _run('$kInlineVideoScript;window.slimVideo.strict();', _web);
+              await _run('$kInlineVideoScript;window.slimVideo.strict();');
             }
-            await _applyFilters(_web);
+            await _run(kHideSuggestionsScript);
+            await _run(
+              adFilterScript(
+                placeholderText: 'ad_removed'.tr(),
+                extraLabels: ['sponsored_keyword_fb'.tr()],
+              ),
+            );
+            await _run(CustomJs.removeAdsObserver);
+            await _run(blockedWordsScript(PrefController.getHomePage()));
+            await _run(storiesBlockScript(PrefController.getHomePage()));
+            await _run(hideListScript());
+            await _run(controlScript());
+            await _run('$_kKidScript;window.slimKid.banner();');
             _reveal(const Duration(milliseconds: 1200));
-            await _enforce();
           },
         ),
       );
@@ -402,40 +382,18 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// Off unless the parent turns it on; "hide videos" still wins.
   bool get _noVideo => !(sp.getBool('kid_video') ?? false) || videosBlocked();
 
-  Future<void> _blockVideos(WebViewController view) async {
-    if (_noVideo) await _run(kBlockVideosScript, view);
+  Future<void> _blockVideos() async {
+    if (_noVideo) await _run(kBlockVideosScript);
   }
 
-  /// Everything that hides content, for the feed and the photo layer alike.
-  Future<void> _applyFilters(WebViewController view) async {
-    for (final js in [
-      if (view != _web) _kPauseOnPlay,
-      kHideSuggestionsScript,
-      adFilterScript(
-        placeholderText: 'ad_removed'.tr(),
-        extraLabels: ['sponsored_keyword_fb'.tr()],
-      ),
-      CustomJs.removeAdsObserver,
-      blockedWordsScript(PrefController.getHomePage()),
-      storiesBlockScript(PrefController.getHomePage()),
-      hideListScript(),
-      controlScript(),
-      '$_kKidScript;window.slimKid.banner();',
-    ]) {
-      await _run(js, view);
-    }
-  }
-
-  /// Checks once when the app returns, for changes made while it was away.
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_enforce());
-  }
-
-  /// Runs on events only (address change, load end, resume), never on a timer.
   Future<void> _enforce() async {
     if (!_inFront || (_isLink && _landed == null)) return;
     final view = _photo ?? _web;
+    // Only photos are meant to be open here: nothing may play in a viewer.
+    if (_viewing) {
+      await _run("document.querySelectorAll('video').forEach("
+          'function(v){v.pause();});');
+    }
     final uri = Uri.tryParse(await view.currentUrl() ?? '');
     if (!mounted || uri == null || uri.host.isEmpty) return;
     final facebook = _isSite(uri.host);
@@ -443,7 +401,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     final allowed = facebook &&
         (path.isEmpty ||
             _isHome(uri) ||
-            _isAuth(path) ||
+            path.contains('login') ||
+            path.contains('checkpoint') ||
             (_viewing && (path == '/' || _isViewPage(uri))));
     if (allowed || _settle(uri)) return;
     _notice('أُغلقت صفحة: $path');
@@ -457,7 +416,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
+    _watch?.cancel();
     _shieldTimer?.cancel();
     super.dispose();
   }
@@ -471,8 +430,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       !RegExp(r'^/(reels?|watch|stories)(/|$)|/videos/').hasMatch(uri.path);
 
   void _openOver(Uri uri) {
-    late final WebViewController view;
-    view = WebViewController()
+    final view = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(PrefController.getUserAgent())
       ..setNavigationDelegate(
@@ -485,8 +443,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 _photo = null;
                 _viewing = false;
               });
-              unawaited(_run(_kAllowPlay, _web));
-              unawaited(_enforce());
               return NavigationDecision.prevent;
             }
             return next.scheme == 'https' &&
@@ -495,37 +451,19 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 ? NavigationDecision.navigate
                 : NavigationDecision.prevent;
           },
-          onUrlChange: (_) => unawaited(_enforce()),
-          onPageStarted: (_) {
-            if (mounted) setState(() => _photoShielded = true);
-            _blockVideos(view);
-          },
-          onPageFinished: (_) async {
-            await _blockVideos(view);
-            await _applyFilters(view);
-            await Future<void>.delayed(const Duration(milliseconds: 600));
-            if (mounted && _photo == view) {
-              setState(() => _photoShielded = false);
-              await _enforce();
-            }
-          },
+          onPageStarted: (_) => _blockVideos(),
+          onPageFinished: (_) =>
+              _run(blockedWordsScript(PrefController.getHomePage())),
         ),
       )
       ..loadRequest(uri);
-    final platform = view.platform;
-    if (platform is AndroidWebViewController) {
-      platform.setMediaPlaybackRequiresUserGesture(true);
-    }
-    setState(() {
-      _photoShielded = true;
-      _photo = view;
-    });
+    setState(() => _photo = view);
   }
 
-  Future<void> _run(String? js, [WebViewController? view]) async {
+  Future<void> _run(String? js) async {
     if (js == null) return;
     try {
-      await (view ?? _photo ?? _web).runJavaScript(js);
+      await (_photo ?? _web).runJavaScript(js);
     } catch (e) {
       debugPrint('kid page: $e');
     }
@@ -560,7 +498,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       }
     }
     setState(() => _viewing = true);
-    await _run(_kPauseOnPlay, _web);
     var opened = false;
     try {
       final result = await _web.runJavaScriptReturningResult(
@@ -572,7 +509,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     if (!opened && mounted) {
       setState(() => _viewing = false);
-      await _run(_kAllowPlay, _web);
       _scroll('more($x,$y,$width)');
     }
   }
@@ -589,8 +525,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         _photo = null;
         _viewing = false;
       });
-      await _run(_kAllowPlay, _web);
-      await _enforce();
       return;
     }
     if (_closing) return;
@@ -605,10 +539,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       if (uri.path.isEmpty || _isHome(uri)) break;
     }
     _closing = false;
-    if (!mounted) return;
-    setState(() => _viewing = false);
-    await _run(_kAllowPlay, _web);
-    await _enforce();
+    if (mounted) setState(() => _viewing = false);
   }
 
   /// Parent option: no home feed and no address outside the saved list.
@@ -631,9 +562,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _savedOnly() => WillPopScope(
-        onWillPop: () async => _isLink,
-        child: Scaffold(
+  Widget _savedOnly() => Scaffold(
         appBar: AppBar(
           title: const Text('مجموعاتي وصفحاتي'),
           actions: [
@@ -663,7 +592,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 ),
               ),
           ],
-        ),
         ),
       );
 
@@ -730,12 +658,9 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       ? _savedOnly()
       : WillPopScope(
         onWillPop: () async {
-          if (_locked) {
-            await _back();
-            return false;
-          }
-          // Only the lock button (with its password) leaves the kid feed.
-          return _isLink;
+          if (!_locked) return true;
+          await _back();
+          return false;
         },
         child: Scaffold(
         appBar: AppBar(
@@ -761,7 +686,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                   _playing = false;
                   _photo = null;
                 });
-                _shield();
                 _web.loadRequest(Uri.parse(_start));
               },
             ),
@@ -785,15 +709,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                   controller: _photo!,
                 ),
               ),
-            if (_shielded || (_photo != null && _photoShielded))
+            if (_shielded)
               Positioned.fill(
                 child: ColoredBox(
                   color: Theme.of(context).colorScheme.surface,
-                  child: Center(
-                    child: _shielded && _slow
-                        ? const Text('تعذّر التحميل، اضغط زر التحديث')
-                        : const CircularProgressIndicator(),
-                  ),
+                  child: const Center(child: CircularProgressIndicator()),
                 ),
               ),
             Positioned.fill(
