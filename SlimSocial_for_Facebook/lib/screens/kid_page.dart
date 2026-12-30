@@ -4,6 +4,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/utils/stories_block.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
@@ -66,16 +67,27 @@ window.slimKid=window.slimKid||(function(){
         if(Math.abs(s)>30) raf=requestAnimationFrame(step);
       });
     },
+    // Strict: only the "+N" tile of a photo grid opens, since its other
+    // photos cannot be seen. Every other picture ignores the tap.
     photo:function(x,y,w){
-      var k=innerWidth/w, n=document.elementFromPoint(x*k,y*k);
-      for(var i=0;n && i<3;i++,n=n.parentElement){
-        var img=n.tagName==='IMG'?n:n.querySelector('img');
-        var a=img&&img.closest('a[href]');
+      var k=innerWidth/w, px=x*k, py=y*k, hit=document.elementFromPoint(px,py);
+      if(!hit) return false;
+      var count=/^(\+[0-9٠-٩۰-۹]+|[0-9٠-٩۰-۹]+\+)$/;
+      var labels=Array.from(document.querySelectorAll('span,div')).filter(function(e){
+        return !e.children.length && count.test(e.textContent.replace(/[\s\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g,''));
+      });
+      for(var i=0;i<labels.length;i++){
+        var tile=labels[i];
+        for(var j=0;j<6 && tile && !tile.querySelector('img');j++) tile=tile.parentElement;
+        if(!tile || !tile.querySelector('img') || tile.offsetWidth>innerWidth*0.7) continue;
+        var r=tile.getBoundingClientRect();
+        if(px<r.left || px>r.right || py<r.top || py>r.bottom || !tile.contains(hit)) continue;
+        var a=hit.closest('a[href]');
         if(a && !/^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+)/.test(a.pathname)) return false;
-        if(img && img.offsetWidth>=innerWidth*0.45 && img.offsetHeight>=120 && n.offsetWidth<=img.offsetWidth+8){var sc=scroller(), post=img.closest('[data-tracking-duration-id]');
-          window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
-            id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
-          img.click();return true;}
+        var sc=scroller(), post=tile.closest('[data-tracking-duration-id]');
+        window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
+          id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
+        hit.click();return true;
       }
       return false;
     },
@@ -102,7 +114,7 @@ window.slimKid=window.slimKid||(function(){
     banner:function(){
       function run(){
         document.querySelectorAll('span,div,a,button').forEach(function(e){
-          if(e.children.length || !/^(فتح التطبيق|open app)$/i.test(e.textContent.trim())) return;
+          if(e.children.length || !/^(فتح التطبيق|open app)$/i.test(e.textContent.replace(/[\u200E\u200F\u202A-\u202E\u2066-\u2069\uE000-\uF8FF\uD800-\uDFFF]/g,'').trim())) return;
           var n=e;
           while(n.parentElement && n.parentElement!==document.body && n.parentElement.offsetHeight<120) n=n.parentElement;
           n.style.setProperty('display','none','important');
@@ -457,6 +469,47 @@ class _KidPageState extends State<KidPage> {
     if (mounted) setState(() => _viewing = false);
   }
 
+  /// The saved groups and pages the parent allowed in kid mode: the only
+  /// places the child can move to from here.
+  List<NamedFbLink> get _places => [
+        if (sp.getBool('kid_groups') ?? false) ...PrefController.getGroupLinks(),
+        if (sp.getBool('kid_public_links') ?? false)
+          ...PrefController.getCustomPublicLinks(),
+      ].where((link) {
+        final uri = Uri.tryParse(link.url);
+        return uri != null &&
+            (uri.scheme == 'https' || uri.scheme == 'http') &&
+            uri.host.isNotEmpty;
+      }).toList();
+
+  /// Moves to another saved place. A new screen, so nothing of the previous
+  /// page (its address, an open photo, a playing video) carries over.
+  Future<void> _switchPlace() async {
+    final url = await showModalBottomSheet<String>(
+      context: context,
+      builder: (context) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            for (final link in _places)
+              ListTile(
+                title: Text(link.displayName()),
+                selected: Uri.parse(link.url).replace(scheme: 'https') ==
+                    Uri.parse(_start),
+                onTap: () => Navigator.of(context).pop(
+                  Uri.parse(link.url).replace(scheme: 'https').toString(),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (url == null || url == _start || !mounted) return;
+    await Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(builder: (_) => KidPage(url: url)),
+    );
+  }
+
   Future<void> _leave() async {
     if (!await unlockSettingsIfNeeded(context)) return;
     await sp.setBool('kid_mode', false);
@@ -482,6 +535,12 @@ class _KidPageState extends State<KidPage> {
               IconButton(
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _back,
+              ),
+            if (_isLink && _places.length > 1)
+              IconButton(
+                tooltip: 'مجموعاتي وصفحاتي',
+                icon: const Icon(Icons.swap_horiz),
+                onPressed: _switchPlace,
               ),
             IconButton(
               icon: const Icon(Icons.refresh),
