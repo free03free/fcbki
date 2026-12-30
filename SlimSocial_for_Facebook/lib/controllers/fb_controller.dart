@@ -34,6 +34,16 @@ class PrefController {
     await _saveCustomPublicLinks(links);
   }
 
+  static Future<void> updateCustomPublicLinkAt(
+    int index,
+    NamedFbLink link,
+  ) async {
+    final links = getCustomPublicLinks();
+    if (index < 0 || index >= links.length) return;
+    links[index] = link;
+    await _saveCustomPublicLinks(links);
+  }
+
   static Future<void> removeCustomPublicLinkAt(int index) async {
     final links = getCustomPublicLinks();
     if (index < 0 || index >= links.length) return;

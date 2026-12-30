@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
 import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
 import 'package:slimsocial_for_facebook/utils/video_block.dart';
@@ -759,7 +760,7 @@ class _HomePageState extends ConsumerState<HomePage> {
             width: double.infinity,
             height: kToolbarHeight,
             child: Center(
-              child: Text(isHidden('title') ? '' : 'SlimSocial'),
+              child: Text(isHidden('title') ? '' : 'Facebook'),
             ),
           ),
         ),
@@ -1104,6 +1105,14 @@ class _HomePageState extends ConsumerState<HomePage> {
       await runIsolatedJs(
         'suggestions filter',
         () => _controller.runJavaScript(kHideSuggestionsScript),
+      );
+    }
+
+    final words = blockedWordsScript(PrefController.getHomePage());
+    if (words != null) {
+      await runIsolatedJs(
+        'blocked words',
+        () => _controller.runJavaScript(words),
       );
     }
 

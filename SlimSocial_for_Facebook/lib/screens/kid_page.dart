@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
@@ -175,7 +176,12 @@ class _KidPageState extends State<KidPage> {
                     uri.path.isEmpty ||
                     uri.path.contains('login') ||
                     uri.path.contains('checkpoint'));
-            if (allowed) return NavigationDecision.navigate;
+            if (allowed) {
+              if (_viewing && kFeedPaths.contains(uri.path) && mounted) {
+                setState(() => _viewing = false);
+              }
+              return NavigationDecision.navigate;
+            }
             if (_viewing && mounted) setState(() => _viewing = false);
             return NavigationDecision.prevent;
           },
@@ -203,6 +209,7 @@ class _KidPageState extends State<KidPage> {
               ),
             );
             await _run(CustomJs.removeAdsObserver);
+            await _run(blockedWordsScript(PrefController.getHomePage()));
             await _run(hideListScript());
             await _run(controlScript());
             await _run('$_kKidScript;window.slimKid.banner();');
@@ -268,6 +275,14 @@ class _KidPageState extends State<KidPage> {
         NavigationDelegate(
           onNavigationRequest: (r) {
             final next = Uri.parse(r.url);
+            // A blocked word sends the photo home: close it instead.
+            if (kFeedPaths.contains(next.path) && mounted) {
+              setState(() {
+                _photo = null;
+                _viewing = false;
+              });
+              return NavigationDecision.prevent;
+            }
             return next.scheme == 'https' &&
                     next.host.endsWith('.facebook.com') &&
                     _isPhotoPage(next)
@@ -275,6 +290,8 @@ class _KidPageState extends State<KidPage> {
                 : NavigationDecision.prevent;
           },
           onPageStarted: (_) => _blockVideos(),
+          onPageFinished: (_) =>
+              _run(blockedWordsScript(PrefController.getHomePage())),
         ),
       )
       ..loadRequest(uri);
@@ -378,7 +395,7 @@ class _KidPageState extends State<KidPage> {
         child: Scaffold(
         appBar: AppBar(
           automaticallyImplyLeading: false,
-          title: const Text('SlimSocial'),
+          title: const Text('Facebook'),
           actions: [
             if (_locked)
               IconButton(

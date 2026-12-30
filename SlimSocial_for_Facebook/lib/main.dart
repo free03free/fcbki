@@ -172,7 +172,7 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      title: 'SlimSocial for Facebook',
+      title: 'Facebook group',
       //no textTheme: the platform default is Roboto, which is the font this
       //used to download from fonts.gstatic.com on every cold start — a
       //request that bought nothing and, when it failed, was reported as a

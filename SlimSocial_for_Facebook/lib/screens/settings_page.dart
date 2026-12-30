@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed_page.dart';
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
@@ -277,7 +278,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsTile.navigation(
                   onPressed: (context) => Navigator.of(context).push(
                     MaterialPageRoute<void>(
-                      builder: (context) => const PublicLinksPage(),
+                      builder: (context) => const PublicLinksPage(manage: true),
                     ),
                   ),
                   leading: const Icon(Icons.link),
@@ -467,6 +468,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.open_in_browser),
                   title: Text('use_system_browser'.tr()),
                   description: Text('use_system_browser_desc'.tr()),
+                ),
+              ],
+            ),
+            SettingsSection(
+              title: const Text('الحماية بالكلمات'),
+              tiles: [
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const BlockedWordsPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.block),
+                  title: const Text('الكلمات المحظورة'),
                 ),
               ],
             ),

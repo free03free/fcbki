@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/controllers/fb_controller.dart';
 import 'package:slimsocial_for_facebook/main.dart';
@@ -207,6 +208,7 @@ class _GroupsFeedPageState extends State<GroupsFeedPage> {
     final shown = _posts
         .where((p) => _filter == null || p['group'] == _filter)
         .where((p) => '${p['author']} ${p['text']}'.contains(_query))
+        .where((p) => !hasBlockedWord('${p['author']} ${p['text']}'))
         .where(
           (p) => !hideList().any(
             (h) =>

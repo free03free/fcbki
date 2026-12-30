@@ -25,14 +25,17 @@ bool _opensInFeed(String url) {
 /// see the note on [kDefaultPublicFbLinks] — plus whatever the reader has
 /// added themselves after checking it loads without a prompt to sign in.
 class PublicLinksPage extends ConsumerStatefulWidget {
-  const PublicLinksPage({super.key});
+  const PublicLinksPage({this.manage = false, super.key});
+
+  /// True only when opened from Settings: links can be added, edited, deleted.
+  final bool manage;
 
   @override
   ConsumerState<PublicLinksPage> createState() => _PublicLinksPageState();
 }
 
 class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
-  late List<NamedFbLink> _customLinks = PrefController.getCustomPublicLinks();
+  List<NamedFbLink> get _customLinks => PrefController.getCustomPublicLinks();
 
   void _openLink(NamedFbLink link) {
     if (!_opensInFeed(link.url)) {
@@ -47,14 +50,19 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     );
   }
 
-  Future<void> _addLink() async {
-    final nameController = TextEditingController();
-    final urlController = TextEditingController(text: 'https://');
+  /// Adds a link, or edits the one at [index]. Needs the settings PIN.
+  Future<void> _editLink([int? index]) async {
+    final old = index == null ? null : _customLinks[index];
+    final nameController = TextEditingController(text: old?.displayName());
+    final urlController =
+        TextEditingController(text: old?.url ?? 'https://');
 
     final added = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('add_public_link'.tr()),
+        title: index == null
+            ? Text('add_public_link'.tr())
+            : const Text('تعديل الرابط'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -77,7 +85,9 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
           ),
           FilledButton(
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text('add'.tr().capitalize()),
+            child: index == null
+                ? Text('add'.tr().capitalize())
+                : const Text('حفظ'),
           ),
         ],
       ),
@@ -94,13 +104,36 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     }
 
     final link = NamedFbLink.custom(customName: name, url: uri.toString());
-    await PrefController.addCustomPublicLink(link);
-    setState(() => _customLinks = PrefController.getCustomPublicLinks());
+    if (index == null) {
+      await PrefController.addCustomPublicLink(link);
+    } else {
+      await PrefController.updateCustomPublicLinkAt(index, link);
+    }
+    if (!mounted) return;
+    setState(() {});
   }
 
   Future<void> _removeCustomLink(int index) async {
+    final sure = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('حذف الرابط؟'),
+        content: Text(_customLinks[index].displayName()),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: Text('cancel'.tr().capitalize()),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('حذف'),
+          ),
+        ],
+      ),
+    );
+    if (sure != true) return;
     await PrefController.removeCustomPublicLinkAt(index);
-    setState(() => _customLinks = PrefController.getCustomPublicLinks());
+    setState(() {});
   }
 
   @override
@@ -109,50 +142,44 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
       appBar: AppBar(
         title: Text('public_links'.tr().capitalize()),
         actions: [
-          IconButton(
-            tooltip: 'مجموعاتي',
-            icon: const Icon(Icons.groups),
-            onPressed: () => Navigator.of(context).pushNamed('/groups'),
-          ),
+          if (!widget.manage)
           IconButton(
             tooltip: 'settings'.tr(),
             icon: const Icon(Icons.settings),
             onPressed: () async {
               if (await unlockSettingsIfNeeded(context) && context.mounted) {
                 await Navigator.of(context).pushNamed('/settings');
+                if (mounted) setState(() {});
               }
             },
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _addLink,
-        child: const Icon(Icons.add),
-      ),
+      floatingActionButton: widget.manage
+          ? FloatingActionButton(
+              onPressed: _editLink,
+              child: const Icon(Icons.add),
+            )
+          : null,
       body: ListView(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(16),
-            child: Text(
-              'public_links_desc'.tr(),
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-          ),
-          for (final link in kDefaultPublicFbLinks)
-            ListTile(
-              leading: const Icon(Icons.public),
-              title: Text(link.displayName()),
-              onTap: () => _openLink(link),
-            ),
-          if (_customLinks.isNotEmpty) const Divider(),
           for (var i = 0; i < _customLinks.length; i++)
             ListTile(
               leading: const Icon(Icons.star_outline),
               title: Text(_customLinks[i].displayName()),
               onTap: () => _openLink(_customLinks[i]),
-              trailing: IconButton(
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _removeCustomLink(i),
+              trailing: !widget.manage ? null : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  IconButton(
+                    icon: const Icon(Icons.edit_outlined),
+                    onPressed: () => _editLink(i),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () => _removeCustomLink(i),
+                  ),
+                ],
               ),
             ),
         ],
