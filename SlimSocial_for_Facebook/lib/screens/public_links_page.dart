@@ -1,4 +1,4 @@
-import 'package:slimsocial_for_facebook/screens/all_posts_page.dart';
+import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/import_groups_page.dart';
@@ -270,13 +270,11 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 child: Text(_title),
               ),
         actions: [
-          if (!widget.manage && widget.groups)
+          if (!widget.manage && widget.groups && groupsFeedEnabled)
             IconButton(
-              tooltip: 'كل المنشورات',
+              tooltip: 'منشورات المجموعات',
               icon: const Icon(Icons.dynamic_feed),
-              onPressed: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const AllPostsPage()),
-              ),
+              onPressed: () => openGroupsFeed(context),
             ),
           if (widget.manage && widget.groups)
             IconButton(

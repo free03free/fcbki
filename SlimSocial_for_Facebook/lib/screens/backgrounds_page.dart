@@ -18,7 +18,6 @@ const _screens = {
   'bg_groups': 'خلفية مجموعاتي',
   'bg_group': 'خلفية داخل المجموعة',
   'bg_page': 'خلفية صفحة فيسبوك',
-  'bg_feed': 'خلفية شاشة كل المنشورات',
 };
 
 /// The colour chosen for [key], or null for the original one. The dark theme

@@ -1,4 +1,5 @@
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
+import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/settings_order_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/main_screen.dart';
@@ -389,6 +390,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             'links': SettingsSection(
               title: const Text('مجموعاتي والروابط'),
               tiles: <SettingsTile>[
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(kGroupsFeedKey, value);
+                    });
+                  },
+                  initialValue: sp.getBool(kGroupsFeedKey) ?? false,
+                  leading: const Icon(Icons.dynamic_feed),
+                  title: const Text('إظهار منشورات المجموعات'),
+                  description: const Text(
+                    'صفحة فيسبوك الأصلية لكل مجموعاتك، للتمرير فقط. '
+                    'تختفي عند تفعيل منع الصفحة الرئيسية',
+                  ),
+                ),
                 SettingsTile.navigation(
                   onPressed: (context) => Navigator.of(context).push(
                     MaterialPageRoute<void>(

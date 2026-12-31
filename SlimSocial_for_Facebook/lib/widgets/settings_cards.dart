@@ -6,15 +6,15 @@ const kSettingsBackground = Color(0xFF0A0D14);
 
 /// The accent of each settings section.
 const kSectionColors = <String, Color>{
-  'kid': Color(0xFFAB47BC),
-  'links': Color(0xFF4CAF50),
-  'hide': Color(0xFFEF5350),
-  'style': Color(0xFFFFA726),
-  'interface': Color(0xFF00BCD4),
-  'facebook': Color(0xFF2196F3),
-  'permissions': Color(0xFF26A69A),
-  'advanced': Color(0xFF90A4AE),
-  'about': Color(0xFF7E8CE0),
+  'kid': Color(0xFF8AB4D8), //soft sky blue
+  'links': Color(0xFF93C5A8), //sage
+  'hide': Color(0xFFD9A5A0), //dusty rose
+  'style': Color(0xFFD8BC8A), //sand
+  'interface': Color(0xFF86C2C4), //calm teal
+  'facebook': Color(0xFF9DAEDB), //periwinkle
+  'permissions': Color(0xFFB4C494), //olive
+  'advanced': Color(0xFFA9B6C2), //slate
+  'about': Color(0xFFC2B5A5), //stone
 };
 
 /// A section name that folds and unfolds its cards.
@@ -158,7 +158,12 @@ class _SettingsCard extends StatelessWidget {
                   if (isSwitch)
                     Switch(
                       value: value,
-                      activeTrackColor: color,
+                      //green when on, red when off
+                      activeTrackColor: const Color(0xFF2E7D32),
+                      inactiveTrackColor: const Color(0xFFC62828),
+                      thumbColor: const WidgetStatePropertyAll(Colors.white),
+                      trackOutlineColor:
+                          const WidgetStatePropertyAll(Colors.transparent),
                       onChanged: tile.enabled ? tile.onToggle : null,
                     )
                   else if (tile.onPressed != null)
