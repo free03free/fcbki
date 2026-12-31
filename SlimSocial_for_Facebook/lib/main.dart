@@ -4,6 +4,7 @@ import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'dart:async';
 
 import 'package:app_links/app_links.dart';
+import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -233,6 +234,7 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
       theme: ThemeData(
         useMaterial3: false,
         colorScheme: lightColorScheme,
+        scaffoldBackgroundColor: background('bg_app'),
       ),
       darkTheme: ThemeData(
         useMaterial3: false,

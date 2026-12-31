@@ -229,6 +229,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         title: Text('settings'.tr().capitalize()),
         actions: [
           IconButton(
+            tooltip: _collapsed ? 'فتح كل الأقسام' : 'طي الأقسام',
+            icon: Icon(_collapsed ? Icons.unfold_more : Icons.unfold_less),
+            onPressed: () async {
+              await sp.setBool('settings_collapsed', !_collapsed);
+              if (mounted) setState(() {});
+            },
+          ),
+          IconButton(
             tooltip: 'ترتيب الأقسام',
             icon: const Icon(Icons.swap_vert),
             onPressed: () async {
@@ -247,6 +255,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       body: SafeArea(
         top: false,
         child: SettingsList(
+          lightTheme: SettingsThemeData(
+            settingsListBackground: background('bg_app'),
+            settingsSectionBackground: background('bg_app'),
+          ),
           sections: [
             const CustomSettingsSection(child: SupporterTile()),
             ..._ordered({
@@ -1009,8 +1021,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   /// The sections in the order chosen on [SettingsOrderPage].
-  List<SettingsSection> _ordered(Map<String, SettingsSection> sections) =>
-      [for (final id in settingsOrder()) sections[id]!];
+  List<AbstractSettingsSection> _ordered(
+    Map<String, SettingsSection> sections,
+  ) =>
+      [
+        for (final id in settingsOrder())
+          if (_collapsed) _folded(id, sections[id]!) else sections[id]!,
+      ];
+
+  bool get _collapsed => sp.getBool('settings_collapsed') ?? false;
+
+  /// The section closed under its name, opened by a tap.
+  AbstractSettingsSection _folded(String id, SettingsSection section) =>
+      CustomSettingsSection(
+        child: ExpansionTile(
+          key: PageStorageKey<String>('settings_$id'),
+          title: Text(kSettingsSections[id]!),
+          children: [SettingsSection(tiles: section.tiles)],
+        ),
+      );
 
   Future<bool> handlePermission(bool isTurningOn, Permission permission) async {
     final status = await permission.status;

@@ -310,7 +310,14 @@ class _AllPostsPageState extends State<AllPostsPage> {
         ),
       );
 
+  /// The chosen colour, lighter, so a post stands out from the background.
+  Color? get _cardColor {
+    final color = background('bg_feed');
+    return color == null ? null : Color.lerp(color, Colors.white, 0.5);
+  }
+
   Widget _card(_Post post) => Card(
+        color: _cardColor,
         margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -383,7 +390,7 @@ class _AllPostsPageState extends State<AllPostsPage> {
               WebViewWidget(controller: _web),
               Positioned.fill(
                 child: ColoredBox(
-                  color: background('bg_groups') ??
+                  color: background('bg_feed') ??
                       Theme.of(context).scaffoldBackgroundColor,
                   child: ListView(
                     children: [

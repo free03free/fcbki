@@ -14,10 +14,11 @@ const _choices = <String, Color?>{
 };
 
 const _screens = {
-  'bg_app': 'خلفية التطبيق (الرئيسية وقائمة الروابط)',
+  'bg_app': 'خلفية التطبيق (كل شاشاته والرئيسية)',
   'bg_groups': 'خلفية مجموعاتي',
   'bg_group': 'خلفية داخل المجموعة',
   'bg_page': 'خلفية صفحة فيسبوك',
+  'bg_feed': 'خلفية شاشة كل المنشورات',
 };
 
 /// The colour chosen for [key], or null for the original one. The dark theme
@@ -52,6 +53,7 @@ String? backgroundScript() {
     root.style.setProperty('--slim-bg',colors[kind]||'#ffffff');
   }
   function paint(el){
+    if(el.style.getPropertyValue('background-color').indexOf('--slim-bg')>=0) return;
     var m=getComputedStyle(el).backgroundColor.match(/[\\d.]+/g);
     if(!m || (m.length>3 && +m[3]<0.9)) return;
     // Pure white only: the grey lines between posts stay visible.
@@ -69,8 +71,13 @@ String? backgroundScript() {
   all(document.body);
   new MutationObserver(function(list){
     pick();
-    list.forEach(function(c){c.addedNodes.forEach(all);});
-  }).observe(document.body,{childList:true,subtree:true});
+    list.forEach(function(c){
+      if(c.type==='attributes') paint(c.target); else c.addedNodes.forEach(all);
+    });
+  }).observe(document.body,
+    {childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
+  // Styles that arrive late.
+  [1000,3000].forEach(function(t){setTimeout(function(){all(document.body);},t);});
 })(${jsonEncode(colors)});
 ''';
 }
@@ -114,7 +121,14 @@ class _BackgroundsPageState extends State<BackgroundsPage> {
                             choice.key,
                         onSelected: (_) async {
                           await sp.setString(screen.key, choice.key);
-                          if (mounted) setState(() {});
+                          if (!context.mounted) return;
+                          // Rebuilds the app, so every screen takes it.
+                          SlimSocialApp.of(context).changeTheme(
+                            CustomCss.darkThemeCss.isEnabled()
+                                ? ThemeMode.dark
+                                : ThemeMode.light,
+                          );
+                          setState(() {});
                         },
                       ),
                   ],
