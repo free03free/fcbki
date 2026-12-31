@@ -134,5 +134,19 @@
   "supporter_one_time_donation": "Tek seferlik bağış",
   "supporter_cta_donate": "{} bağışla",
   "supporter_install_from_play": "Desteklemek için SlimSocial'ı Google Play'den yükle.",
-  "supporter_open_play": "Google Play'i aç"
+  "supporter_open_play": "Google Play'i aç",
+  "choose_lock_type": "Choose a lock method",
+  "lock_type_pin": "PIN (digits)",
+  "lock_type_pattern": "Pattern",
+  "set_settings_pattern": "Set a pattern",
+  "pattern_requirements": "Join at least {} dots",
+  "confirm_pattern": "Draw the pattern again to confirm",
+  "pattern_too_short": "Pattern is too short",
+  "pattern_mismatch": "Patterns do not match",
+  "pattern_saved": "Pattern saved",
+  "lock_removed": "Lock removed",
+  "enter_current_pattern": "Draw the current pattern",
+  "enter_settings_pattern": "Draw the pattern to open settings",
+  "wrong_pattern": "Wrong pattern",
+  "change_settings_lock": "Change settings lock"
 }

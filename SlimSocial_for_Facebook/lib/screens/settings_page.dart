@@ -33,6 +33,7 @@ import 'package:slimsocial_for_facebook/utils/settings_lock.dart';
 import 'package:slimsocial_for_facebook/utils/telemetry.dart';
 import 'package:slimsocial_for_facebook/utils/user_agent.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
+import 'package:slimsocial_for_facebook/widgets/pattern_pad.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_cards.dart';
 import 'package:slimsocial_for_facebook/widgets/supporter_tile.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -91,15 +92,20 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     });
   }
 
-  /// Asks for a new PIN (and, if one is already set, for it first) and
-  /// saves it. Returns whether a PIN now protects the settings screen,
-  /// either because this call set one or because one was already in place
-  /// and the reader backed out of changing it.
+  /// Asks which method to use, then for a new PIN or pattern (and, if a lock
+  /// is already set, for it first) and saves it. Returns whether a lock now
+  /// protects the settings screen, either because this call set one or because
+  /// one was already in place and the reader backed out of changing it.
   Future<bool> _setSettingsPin({bool isChange = false}) async {
     if (isChange || SettingsLock.isEnabled()) {
       final currentOk = await _promptForCurrentPin();
       if (currentOk != true) return SettingsLock.isEnabled();
     }
+    if (!mounted) return SettingsLock.isEnabled();
+
+    final type = await _chooseLockType();
+    if (type == null || !mounted) return SettingsLock.isEnabled();
+    if (type == LockType.pattern) return _setSettingsPattern();
 
     final pinController = TextEditingController();
     final confirmController = TextEditingController();
@@ -175,21 +181,116 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     return SettingsLock.isEnabled();
   }
 
-  /// Confirms the current PIN, then removes the lock. Returns whether the
+  /// Lets the reader pick between a PIN and a pattern; `null` if dismissed.
+  Future<LockType?> _chooseLockType() {
+    return showDialog<LockType>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: Text('choose_lock_type'.tr()),
+        children: [
+          ListTile(
+            leading: const Icon(Icons.pin),
+            title: Text('lock_type_pin'.tr()),
+            onTap: () => Navigator.of(context).pop(LockType.pin),
+          ),
+          ListTile(
+            leading: const Icon(Icons.pattern),
+            title: Text('lock_type_pattern'.tr()),
+            onTap: () => Navigator.of(context).pop(LockType.pattern),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Has the new pattern drawn twice and saves it if both match.
+  Future<bool> _setSettingsPattern() async {
+    String? first;
+    String? error;
+
+    final pattern = await showDialog<String>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          title: Text('set_settings_pattern'.tr()),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                first == null
+                    ? 'pattern_requirements'
+                        .tr(args: ['${SettingsLock.minPatternDots}'])
+                    : 'confirm_pattern'.tr(),
+                textAlign: TextAlign.center,
+              ),
+              PatternPad(
+                onCompleted: (drawn) {
+                  if (first == null) {
+                    setDialogState(() {
+                      if (drawn.length < SettingsLock.minPatternDots) {
+                        error = 'pattern_too_short'.tr();
+                      } else {
+                        first = drawn;
+                        error = null;
+                      }
+                    });
+                  } else if (drawn == first) {
+                    Navigator.of(context).pop(drawn);
+                  } else {
+                    setDialogState(() {
+                      first = null;
+                      error = 'pattern_mismatch'.tr();
+                    });
+                  }
+                },
+              ),
+              if (error != null)
+                Text(
+                  error!,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: Text('cancel'.tr().capitalize()),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (pattern != null) {
+      await SettingsLock.setPattern(pattern);
+      showToast('pattern_saved'.tr());
+    }
+    return SettingsLock.isEnabled();
+  }
+
+  /// Confirms the current PIN or pattern, then removes the lock. Returns whether the
   /// lock is now off; `false` means it is still in place (wrong PIN, or the
   /// reader backed out).
   Future<bool> _removeSettingsPin() async {
     final ok = await _promptForCurrentPin();
     if (ok != true) return SettingsLock.isEnabled();
     await SettingsLock.clearPin();
-    showToast('pin_removed'.tr());
+    showToast('lock_removed'.tr());
     return false;
   }
 
-  /// Shows a single PIN field and returns whether it matched the stored
-  /// PIN. `null`/`false` both mean "did not pass"; callers only check
-  /// truthiness.
+  /// Shows a PIN field or a pattern grid, whichever the lock uses, and returns
+  /// whether the entry matched. `null`/`false` both mean "did not pass";
+  /// callers only check truthiness.
   Future<bool?> _promptForCurrentPin() async {
+    if (SettingsLock.type == LockType.pattern) {
+      return _promptForCurrentPattern();
+    }
+
     final controller = TextEditingController();
     String? error;
 
@@ -220,6 +321,47 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 Navigator.of(context).pop(true);
               },
               child: Text('ok'.tr().capitalize()),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<bool?> _promptForCurrentPattern() {
+    String? error;
+
+    return showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          scrollable: true,
+          insetPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+          title: Text('enter_current_pattern'.tr()),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PatternPad(
+                onCompleted: (drawn) {
+                  if (!SettingsLock.verify(drawn)) {
+                    setDialogState(() => error = 'wrong_pattern'.tr());
+                    return;
+                  }
+                  Navigator.of(context).pop(true);
+                },
+              ),
+              if (error != null)
+                Text(
+                  error!,
+                  style: TextStyle(color: Theme.of(context).colorScheme.error),
+                ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text('cancel'.tr().capitalize()),
             ),
           ],
         ),
@@ -364,10 +506,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
                 SettingsTile.switchTile(
                   onToggle: (value) async {
-                    final changed = value
+                    value
                         ? await _setSettingsPin()
                         : await _removeSettingsPin();
-                    if (!mounted || !changed) return;
+                    //also after removal, so the switch shows the new state
+                    if (!mounted) return;
                     setState(() {});
                   },
                   initialValue: SettingsLock.isEnabled(),
@@ -383,7 +526,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       setState(() {});
                     },
                     leading: const Icon(Icons.password),
-                    title: Text('change_settings_pin'.tr()),
+                    title: Text('change_settings_lock'.tr()),
                   ),
               ],
             ),

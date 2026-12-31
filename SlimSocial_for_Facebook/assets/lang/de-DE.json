@@ -134,5 +134,19 @@
   "supporter_one_time_donation": "Einmalige Spende",
   "supporter_cta_donate": "{} spenden",
   "supporter_install_from_play": "Installiere SlimSocial über Google Play, um die App zu unterstützen.",
-  "supporter_open_play": "Google Play öffnen"
+  "supporter_open_play": "Google Play öffnen",
+  "choose_lock_type": "Choose a lock method",
+  "lock_type_pin": "PIN (digits)",
+  "lock_type_pattern": "Pattern",
+  "set_settings_pattern": "Set a pattern",
+  "pattern_requirements": "Join at least {} dots",
+  "confirm_pattern": "Draw the pattern again to confirm",
+  "pattern_too_short": "Pattern is too short",
+  "pattern_mismatch": "Patterns do not match",
+  "pattern_saved": "Pattern saved",
+  "lock_removed": "Lock removed",
+  "enter_current_pattern": "Draw the current pattern",
+  "enter_settings_pattern": "Draw the pattern to open settings",
+  "wrong_pattern": "Wrong pattern",
+  "change_settings_lock": "Change settings lock"
 }

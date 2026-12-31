@@ -134,5 +134,19 @@
   "supporter_one_time_donation": "Don unique",
   "supporter_cta_donate": "Faire un don de {}",
   "supporter_install_from_play": "Installez SlimSocial depuis Google Play pour la soutenir.",
-  "supporter_open_play": "Ouvrir Google Play"
+  "supporter_open_play": "Ouvrir Google Play",
+  "choose_lock_type": "Choisir le mode de verrouillage",
+  "lock_type_pin": "Code PIN",
+  "lock_type_pattern": "Schéma",
+  "set_settings_pattern": "Définir un schéma",
+  "pattern_requirements": "Reliez au moins {} points",
+  "confirm_pattern": "Redessinez le schéma pour confirmer",
+  "pattern_too_short": "Schéma trop court",
+  "pattern_mismatch": "Les schémas ne correspondent pas",
+  "pattern_saved": "Schéma enregistré",
+  "lock_removed": "Verrouillage supprimé",
+  "enter_current_pattern": "Dessinez le schéma actuel",
+  "enter_settings_pattern": "Dessinez le schéma pour ouvrir les paramètres",
+  "wrong_pattern": "Schéma incorrect",
+  "change_settings_lock": "Modifier le verrouillage"
 }

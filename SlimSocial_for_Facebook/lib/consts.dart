@@ -218,6 +218,10 @@ class SpKeys {
   /// installs does not hash to the same value. Generated once, on first use.
   static const String settingsPinSalt = "settings_pin_salt";
 
+  /// Which method the settings lock uses: "pin" or "pattern". Unset on locks
+  /// saved before patterns existed, which are PINs.
+  static const String settingsLockType = "settings_lock_type";
+
   static const String customUserAgent = "custom_useragent";
   static const String customCss = "custom_css";
   static const String customJs = "custom_js";
