@@ -19,6 +19,7 @@ import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
 import 'package:slimsocial_for_facebook/screens/home_page.dart';
 import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:slimsocial_for_facebook/utils/ad_filter.dart';
+import 'package:slimsocial_for_facebook/utils/empty_rows.dart';
 import 'package:slimsocial_for_facebook/utils/js.dart';
 import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
@@ -311,14 +312,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   Future<void> _turn(bool landscape) async {
     _landscape = landscape;
-    await SystemChrome.setPreferredOrientations(
-      landscape
-          ? [
-              DeviceOrientation.landscapeLeft,
-              DeviceOrientation.landscapeRight,
-            ]
-          : [DeviceOrientation.portraitUp],
-    );
+    // The phone stays upright and only the video turns: resizing the page
+    // makes Facebook redraw it, which loses the video and the place.
+    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+    await _run('window.slimVideo&&window.slimVideo.turn($landscape);', _web);
   }
 
   Future<void> _enterFull({bool landscape = false}) async {
@@ -566,6 +563,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       controlScript(),
       backgroundScript(),
       placesScript(),
+      kCollapseEmptyScript,
       '$_kKidScript;window.slimKid.banner();',
     ]) {
       await _run(js, view);
