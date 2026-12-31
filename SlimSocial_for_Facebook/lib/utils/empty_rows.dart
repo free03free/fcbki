@@ -19,10 +19,13 @@ const String kCollapseEmptyScript = r'''
     });
     done=[];
     if(!/^\/groups\/(?!feed)[^\/]+/.test(location.pathname)) return;
-    var name=Array.from(document.querySelectorAll('span,div')).find(function(e){
-      return !e.children.length && e.offsetParent &&
-        /(مجموعة (عامة|خاصة)|(public|private) group)/i.test(e.textContent);
-    });
+    // The line may be split into pieces (the member count is bold), so the
+    // smallest element holding these words is taken, not only a bare one.
+    var name=Array.from(document.querySelectorAll('span,div')).filter(function(e){
+      var t=e.textContent;
+      return t.length<90 && e.getClientRects().length &&
+        /(مجموعة\s*(عامة|خاصة)|(public|private)\s*group)/i.test(t.replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,''));
+    }).pop();
     if(!name) return;
     var from=name.getBoundingClientRect().bottom;
     Array.from(document.querySelectorAll('div')).filter(function(e){
