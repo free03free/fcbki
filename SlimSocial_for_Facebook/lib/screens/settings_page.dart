@@ -32,6 +32,7 @@ import 'package:slimsocial_for_facebook/utils/settings_lock.dart';
 import 'package:slimsocial_for_facebook/utils/telemetry.dart';
 import 'package:slimsocial_for_facebook/utils/user_agent.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
+import 'package:slimsocial_for_facebook/widgets/settings_cards.dart';
 import 'package:slimsocial_for_facebook/widgets/supporter_tile.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -50,6 +51,9 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   };
 
   bool isDev = false;
+
+  //sections the reader tapped, so they differ from the fold-all setting
+  final _toggled = <String>{};
 
   //one OS permission dialog at a time: a second request while the first is
   //still up is refused by permission_handler with an exception that used to
@@ -225,7 +229,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: kSettingsBackground,
       appBar: AppBar(
+        backgroundColor: kSettingsBackground,
+        foregroundColor: Colors.white,
         title: Text('settings'.tr().capitalize()),
         actions: [
           IconButton(
@@ -233,7 +240,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             icon: Icon(_collapsed ? Icons.unfold_more : Icons.unfold_less),
             onPressed: () async {
               await sp.setBool('settings_collapsed', !_collapsed);
-              if (mounted) setState(() {});
+              if (mounted) setState(_toggled.clear);
             },
           ),
           IconButton(
@@ -254,13 +261,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       //navigation bar overlays the page; the app bar already covers the top
       body: SafeArea(
         top: false,
-        child: SettingsList(
-          lightTheme: SettingsThemeData(
-            settingsListBackground: background('bg_app'),
-            settingsSectionBackground: background('bg_app'),
-          ),
-          sections: [
-            const CustomSettingsSection(child: SupporterTile()),
+        child: Theme(
+          data: ThemeData.dark(),
+          child: ListView(
+            padding: const EdgeInsets.only(bottom: 16),
+            children: [
+              const SupporterTile(),
             ..._ordered({
             'kid': SettingsSection(
               title: const Text('وضع الطفل والحماية'),
@@ -1014,32 +1020,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               ],
             ),
             }),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   /// The sections in the order chosen on [SettingsOrderPage].
-  List<AbstractSettingsSection> _ordered(
-    Map<String, SettingsSection> sections,
-  ) =>
-      [
+  List<Widget> _ordered(Map<String, SettingsSection> sections) => [
         for (final id in settingsOrder())
-          if (_collapsed) _folded(id, sections[id]!) else sections[id]!,
+          SettingsCardSection(
+            key: ValueKey('settings_$id'),
+            title: kSettingsSections[id]!,
+            color: kSectionColors[id]!,
+            //open unless folded by the app bar button, flipped by a tap
+            open: _collapsed == _toggled.contains(id),
+            onToggle: () => setState(() {
+              if (!_toggled.remove(id)) _toggled.add(id);
+            }),
+            tiles: sections[id]!.tiles.whereType<SettingsTile>().toList(),
+          ),
       ];
 
   bool get _collapsed => sp.getBool('settings_collapsed') ?? false;
-
-  /// The section closed under its name, opened by a tap.
-  AbstractSettingsSection _folded(String id, SettingsSection section) =>
-      CustomSettingsSection(
-        child: ExpansionTile(
-          key: PageStorageKey<String>('settings_$id'),
-          title: Text(kSettingsSections[id]!),
-          children: [SettingsSection(tiles: section.tiles)],
-        ),
-      );
 
   Future<bool> handlePermission(bool isTurningOn, Permission permission) async {
     final status = await permission.status;

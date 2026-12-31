@@ -118,8 +118,13 @@ class _Post {
   final String text;
   final List<String> images;
 
-  String get key =>
-      '$author|$time|${text.length > 60 ? text.substring(0, 60) : text}';
+  /// Without the time, which changes between two loads ("5 د", "6 د").
+  String get key {
+    final body = text.isNotEmpty
+        ? (text.length > 60 ? text.substring(0, 60) : text)
+        : (images.isEmpty ? time : Uri.parse(images.first).path);
+    return '${source.url}|$author|$body';
+  }
 }
 
 /// The newest posts of every saved group and page, in one list, read only.
@@ -143,6 +148,13 @@ class _AllPostsPageState extends State<AllPostsPage> {
   int _run = 0;
 
   int get _count => sp.getInt(_countKey) ?? 3;
+
+  /// How many times [_count] is read from each link; grows on scrolling down.
+  int _page = 1;
+  int get _limit => _count * _page;
+
+  /// The last load brought nothing new.
+  bool _end = false;
 
   @override
   void initState() {
@@ -184,13 +196,21 @@ class _AllPostsPageState extends State<AllPostsPage> {
       .where((l) => Uri.tryParse(l.url)?.host.endsWith('facebook.com') ?? false)
       .toList();
 
-  Future<void> _collect() async {
+  Future<void> _collect({bool more = false}) async {
     final run = ++_run;
     final sources = _sources;
+    final before = _posts.length;
     setState(() {
-      _posts.clear();
+      if (more) {
+        _page++;
+      } else {
+        _page = 1;
+        _posts.clear();
+      }
+      _end = false;
       _empty.clear();
       _problem = null;
+      _status = '';
     });
     for (var i = 0; i < sources.length; i++) {
       if (!mounted || run != _run) return;
@@ -208,12 +228,35 @@ class _AllPostsPageState extends State<AllPostsPage> {
       if (!mounted || run != _run) return;
       setState(() {
         if (found.isEmpty) _empty.add(source.displayName());
-        _posts
-          ..addAll(found.where((p) => !hasBlockedWord('${p.author} ${p.text}')))
-          ..sort((a, b) => a.minutes.compareTo(b.minutes));
+        final known = _posts.map((p) => p.key).toSet();
+        _posts.addAll(
+          found.where(
+            (p) =>
+                !known.contains(p.key) &&
+                !hasBlockedWord('${p.author} ${p.text}'),
+          ),
+        );
+        //while loading more, nothing moves under the reader's finger
+        if (!more) _posts.sort((a, b) => a.minutes.compareTo(b.minutes));
       });
     }
-    if (mounted && run == _run) setState(() => _status = null);
+    if (mounted && run == _run) {
+      setState(() {
+        _status = null;
+        _end = more && _posts.length == before;
+      });
+    }
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n is ScrollUpdateNotification &&
+        n.metrics.extentAfter < 600 &&
+        _status == null &&
+        !_end &&
+        _posts.isNotEmpty) {
+      unawaited(_collect(more: true));
+    }
+    return false;
   }
 
   Future<List<_Post>> _read(NamedFbLink source, int run) async {
@@ -242,7 +285,7 @@ class _AllPostsPageState extends State<AllPostsPage> {
     }
 
     final found = <String, _Post>{};
-    for (var step = 0; step < 6 + _count * 2; step++) {
+    for (var step = 0; step < 6 + _limit * 2; step++) {
       if (!mounted || run != _run) break;
       await _web.runJavaScript(kBlockVideosScript);
       var result = jsonDecode(
@@ -258,7 +301,7 @@ class _AllPostsPageState extends State<AllPostsPage> {
         }
       }
       // One extra, as the last one may still be loading its pictures.
-      if (found.length > _count) break;
+      if (found.length > _limit) break;
       await _web.runJavaScript(_kScrollDown);
       await Future<void>.delayed(const Duration(milliseconds: 1300));
     }
@@ -267,7 +310,7 @@ class _AllPostsPageState extends State<AllPostsPage> {
     return posts
         .map(_afterHideList)
         .whereType<_Post>()
-        .take(_count)
+        .take(_limit)
         .toList();
   }
 
@@ -297,14 +340,22 @@ class _AllPostsPageState extends State<AllPostsPage> {
     if (mounted) await _collect();
   }
 
-  void _openImage(String url) => Navigator.of(context).push(
+  void _openImages(List<String> images, int first) =>
+      Navigator.of(context).push(
         MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'kid'),
           builder: (_) => Scaffold(
             backgroundColor: Colors.black,
-            appBar: AppBar(),
-            body: Center(
-              child: InteractiveViewer(child: Image.network(url)),
+            appBar: AppBar(
+              backgroundColor: Colors.black,
+              foregroundColor: Colors.white,
+            ),
+            body: PageView(
+              controller: PageController(initialPage: first),
+              children: [
+                for (final url in images)
+                  InteractiveViewer(child: Center(child: Image.network(url))),
+              ],
             ),
           ),
         ),
@@ -316,49 +367,104 @@ class _AllPostsPageState extends State<AllPostsPage> {
     return color == null ? null : Color.lerp(color, Colors.white, 0.5);
   }
 
-  Widget _card(_Post post) => Card(
-        color: _cardColor,
-        margin: const EdgeInsets.fromLTRB(8, 4, 8, 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            ListTile(
-              title: Text(post.source.displayName()),
-              subtitle: Text(
-                [post.author, post.time].where((s) => s.isNotEmpty).join(' • '),
-              ),
-              trailing: const Icon(Icons.open_in_new),
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(
+  void _openSource(_Post post) => Navigator.of(context).push(
+        MaterialPageRoute<void>(
           settings: const RouteSettings(name: 'kid'),
-                  builder: (_) => KidPage(
-                    url: Uri.parse(post.source.url)
-                        .replace(scheme: 'https')
-                        .toString(),
-                  ),
-                ),
-              ),
+          builder: (_) => KidPage(
+            url: Uri.parse(post.source.url)
+                .replace(scheme: 'https')
+                .toString(),
+          ),
+        ),
+      );
+
+  Widget _image(List<String> images, int i, {double? height, int hidden = 0}) =>
+      GestureDetector(
+        onTap: () => _openImages(images, i),
+        child: Stack(
+          children: [
+            Image.network(
+              images[i],
+              width: double.infinity,
+              height: height,
+              fit: height == null ? BoxFit.fitWidth : BoxFit.cover,
+              errorBuilder: (_, __, ___) => SizedBox(height: height),
             ),
-            if (post.text.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                child: Text(post.text),
-              ),
-            for (final image in _noImages ? const <String>[] : post.images)
-              GestureDetector(
-                onTap: () => _openImage(image),
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 4),
-                  child: Image.network(
-                    image,
-                    fit: BoxFit.fitWidth,
-                    errorBuilder: (_, __, ___) => const SizedBox.shrink(),
+            if (hidden > 0)
+              Positioned.fill(
+                child: ColoredBox(
+                  color: Colors.black54,
+                  child: Center(
+                    child: Text(
+                      '+$hidden',
+                      style: const TextStyle(color: Colors.white, fontSize: 28),
+                    ),
                   ),
                 ),
               ),
           ],
         ),
       );
+
+  /// One picture full width; more are laid out as a grid of up to four.
+  Widget _pictures(List<String> images) {
+    if (images.length == 1) return _image(images, 0);
+    final shown = images.length > 4 ? 4 : images.length;
+    Widget row(int from, int to) => Row(
+          children: [
+            for (var i = from; i < to; i++) ...[
+              if (i > from) const SizedBox(width: 3),
+              Expanded(
+                child: _image(
+                  images,
+                  i,
+                  height: 180,
+                  hidden: i == 3 ? images.length - 4 : 0,
+                ),
+              ),
+            ],
+          ],
+        );
+    return Column(
+      children: [
+        row(0, shown == 2 ? 2 : shown - 2),
+        if (shown > 2) ...[const SizedBox(height: 3), row(shown - 2, shown)],
+      ],
+    );
+  }
+
+  Widget _card(_Post post) {
+    final name = post.source.displayName();
+    return Card(
+      key: ValueKey(post.key),
+      color: _cardColor,
+      margin: const EdgeInsets.only(bottom: 8),
+      shape: const RoundedRectangleBorder(),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ListTile(
+            leading: CircleAvatar(
+              backgroundColor: const Color(0xFF1877F2),
+              foregroundColor: Colors.white,
+              child: Text(name.isEmpty ? '?' : name.characters.first),
+            ),
+            title: Text(
+              name,
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            subtitle: Text(
+              [post.author, post.time].where((s) => s.isNotEmpty).join(' • '),
+            ),
+            onTap: () => _openSource(post),
+          ),
+          if (post.text.isNotEmpty) _PostText(post.text),
+          if (!_noImages && post.images.isNotEmpty) _pictures(post.images),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => Directionality(
@@ -380,7 +486,7 @@ class _AllPostsPageState extends State<AllPostsPage> {
               IconButton(
                 tooltip: 'تحديث',
                 icon: const Icon(Icons.refresh),
-                onPressed: _collect,
+                onPressed: () => _collect(),
               ),
             ],
           ),
@@ -392,8 +498,14 @@ class _AllPostsPageState extends State<AllPostsPage> {
                 child: ColoredBox(
                   color: background('bg_feed') ??
                       Theme.of(context).scaffoldBackgroundColor,
-                  child: ListView(
-                    children: [
+                  child: RefreshIndicator(
+                    //returns at once: the bar at the top shows the progress
+                    onRefresh: () async => unawaited(_collect()),
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScroll,
+                      child: ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: [
                       if (_status != null) ...[
                         const LinearProgressIndicator(),
                         ListTile(title: Text('جارٍ الجمع $_status')),
@@ -401,6 +513,13 @@ class _AllPostsPageState extends State<AllPostsPage> {
                       if (_problem != null)
                         ListTile(title: Text(_problem!)),
                       for (final post in _posts) _card(post),
+                      if (_status == null && _posts.isNotEmpty)
+                        _end
+                            ? const ListTile(title: Text('لا توجد منشورات أخرى'))
+                            : TextButton(
+                                onPressed: () => _collect(more: true),
+                                child: const Text('تحميل المزيد'),
+                              ),
                       if (_status == null && _sources.isEmpty)
                         const ListTile(title: Text('لا توجد روابط محفوظة')),
                       if (_status == null && _empty.isNotEmpty)
@@ -409,7 +528,9 @@ class _AllPostsPageState extends State<AllPostsPage> {
                             'تعذّرت قراءة منشورات: ${_empty.join('، ')}',
                           ),
                         ),
-                    ],
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -417,4 +538,48 @@ class _AllPostsPageState extends State<AllPostsPage> {
           ),
         ),
       );
+}
+
+/// A long post is cut after a few lines, as on Facebook.
+class _PostText extends StatefulWidget {
+  const _PostText(this.text);
+
+  final String text;
+
+  @override
+  State<_PostText> createState() => _PostTextState();
+}
+
+class _PostTextState extends State<_PostText> {
+  bool _open = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final long = widget.text.length > 250 ||
+        '\n'.allMatches(widget.text).length > 4;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            widget.text,
+            maxLines: long && !_open ? 5 : null,
+            overflow: long && !_open ? TextOverflow.ellipsis : null,
+          ),
+          if (long)
+            InkWell(
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Text(
+                  _open ? 'عرض أقل' : 'عرض المزيد',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
