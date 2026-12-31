@@ -30,7 +30,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 
 /// Pauses any video the moment it starts, while a photo is open.
 const _kPauseOnPlay = r'''
-window.slimNoPlay||(window.slimNoPlay=function(e){e.target.pause&&e.target.pause();},
+window.slimNoPlay||(window.slimNoPlay=function(e){e.target.hasAttribute('data-ok')||(e.target.pause&&e.target.pause());},
 document.addEventListener('play',window.slimNoPlay,true),
 document.querySelectorAll('video').forEach(function(v){v.pause();}));''';
 
@@ -315,13 +315,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     // The phone stays upright and only the video turns: resizing the page
     // makes Facebook redraw it, which loses the video and the place.
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    await _run('window.slimVideo&&window.slimVideo.turn($landscape);', _web);
+    await _run('window.slimVideo&&window.slimVideo.turn($landscape);');
   }
 
   Future<void> _enterFull({bool landscape = false}) async {
     var shape = '';
     try {
-      shape = '${await _web.runJavaScriptReturningResult(
+      shape = '${await (_photo ?? _web).runJavaScriptReturningResult(
         'window.slimVideo?window.slimVideo.full():"";',
       )}';
     } catch (e) {
@@ -341,7 +341,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     if (!_full) return;
     if (mounted) setState(() => _full = false);
     _restoreScreen();
-    await _run('window.slimVideo&&window.slimVideo.small();', _web);
+    await _run('window.slimVideo&&window.slimVideo.small();');
   }
 
   void _restoreScreen() {
@@ -662,7 +662,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       ..loadRequest(uri);
     final platform = view.platform;
     if (platform is AndroidWebViewController) {
-      platform.setMediaPlaybackRequiresUserGesture(true);
+      platform.setMediaPlaybackRequiresUserGesture(_noVideo);
     }
     setState(() {
       _photoShielded = true;
@@ -683,35 +683,46 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         '$_kKidScript;window.slimKid.free=$_isLink;window.slimKid.$call;',
       );
 
+  /// Plays the video under the finger where it is; its tap never reaches
+  /// Facebook. True when there was a video there.
+  Future<bool> _playAt(double x, double y, double width) async {
+    try {
+      final played = await (_photo ?? _web).runJavaScriptReturningResult(
+        '$kInlineVideoScript;window.slimVideo.at('
+        '$x*innerWidth/$width,$y*innerWidth/$width);',
+      );
+      if ('$played' == 'true') {
+        _scroll('stop()');
+        if (mounted) setState(() => _playing = true);
+        return true;
+      }
+      //a player with nothing to play: say so rather than ignore the tap
+      if ('$played'.contains('nosrc')) {
+        _notice('تعذر تشغيل هذا الفيديو');
+        return true;
+      }
+    } catch (e) {
+      debugPrint('kid page: $e');
+    }
+    return false;
+  }
+
   Future<void> _tap(double x, double y, double width) async {
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.toggle();');
       return;
     }
-    if (_viewing || _shielded) return;
+    // Inside an opened grid only a video answers a tap; photos stay scroll only.
+    if (_viewing) {
+      if (!_noVideo && !_closing && !(_photo != null && _photoShielded)) {
+        await _playAt(x, y, width);
+      }
+      return;
+    }
+    if (_shielded) return;
     // Other sites are scroll only: their buttons are unknown.
     if (_isLink && !_isFacebook(Uri.parse(_start).host)) return;
-    // A video plays where it is; its tap never reaches Facebook.
-    if (!_noVideo) {
-      try {
-        final played = await _web.runJavaScriptReturningResult(
-          '$kInlineVideoScript;window.slimVideo.at('
-          '$x*innerWidth/$width,$y*innerWidth/$width);',
-        );
-        if ('$played' == 'true') {
-          _scroll('stop()');
-          if (mounted) setState(() => _playing = true);
-          return;
-        }
-        //a player with nothing to play: say so rather than ignore the tap
-        if ('$played'.contains('nosrc')) {
-          _notice('تعذر تشغيل هذا الفيديو');
-          return;
-        }
-      } catch (e) {
-        debugPrint('kid page: $e');
-      }
-    }
+    if (!_noVideo && await _playAt(x, y, width)) return;
     setState(() => _viewing = true);
     await _run(_kPauseOnPlay, _web);
     var opened = false;
