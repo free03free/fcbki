@@ -404,6 +404,12 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     'تختفي عند تفعيل منع الصفحة الرئيسية',
                   ),
                 ),
+                if (groupsFeedEnabled)
+                  SettingsTile.navigation(
+                    onPressed: openGroupsFeed,
+                    leading: const Icon(Icons.article_outlined),
+                    title: const Text('فتح منشورات المجموعات (مقيدة)'),
+                  ),
                 SettingsTile.navigation(
                   onPressed: (context) => Navigator.of(context).push(
                     MaterialPageRoute<void>(

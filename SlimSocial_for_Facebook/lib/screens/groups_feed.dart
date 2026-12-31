@@ -22,3 +22,72 @@ Future<void> openGroupsFeed(BuildContext context) =>
         builder: (_) => const KidPage(url: kGroupsFeedUrl),
       ),
     );
+
+/// The page opens on "your groups", so its "posts" tab is pressed for the
+/// reader. Tries for a few seconds, as the tabs are drawn late.
+const kOpenPostsTabScript = r'''
+(function(){
+  if(window.slimPostsTab) return;
+  window.slimPostsTab=true;
+  var tries=0, timer=setInterval(function(){
+    if(++tries>20) return clearInterval(timer);
+    var label=Array.from(document.querySelectorAll('span,div')).find(function(e){
+      return !e.children.length && /^(المنشورات|posts)$/i.test(
+        e.textContent.replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').trim());
+    });
+    if(!label) return;
+    clearInterval(timer);
+    (label.closest('[role="tab"],[role="button"],a')||label).click();
+  },500);
+})();
+''';
+
+/// The addresses of the groups screen and its tabs, not of any single group.
+bool isGroupsFeedPath(String path) =>
+    RegExp(r'^/groups(/feed|/posts)?/?$').hasMatch(path);
+
+/// Removes what only invites a tap on the posts screen: the page's own header
+/// and tabs, like / comment / share with their counts, "..." and "x".
+const kCleanPostsScript = r'''
+(function(){
+  if(window.slimCleanPosts) return;
+  window.slimCleanPosts=true;
+  function clean(s){
+    return (s||'').replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]|[\uDB80-\uDBFF][\uDC00-\uDFFF]/g,'').trim();
+  }
+  function off(n){n.style.setProperty('display','none','important');}
+  // The line holding [e], never a post or the list itself.
+  function row(e,max){
+    while(e.parentElement && e.parentElement!==document.body &&
+          e.parentElement.getAttribute('data-type')!=='vscroller' &&
+          e.parentElement.offsetHeight<=max) e=e.parentElement;
+    off(e);
+  }
+  var react=/^(أعجبني|إعجاب|تعليق|التعليق|مشاركة|like|comment|share)($|[ ,،.])/i;
+  var count=/^[0-9٠-٩.,٫]+\s*(ألف|مليون|K|M)?\s*(تعليق|تعليقا|تعليقات|مشاركة|مشاركات|comments?|shares?)$/i;
+  var close=/^(إغلاق|إخفاء|المزيد$|خيارات|بحث|البحث|إنشاء|رجوع|close|hide|more$|more options|search|create|back)/i;
+  function run(){
+    document.querySelectorAll('[role="button"],button,[aria-label]').forEach(function(e){
+      if(!e.offsetParent) return;
+      var a=clean(e.getAttribute('aria-label'));
+      if(react.test(a) && e.offsetHeight<=70) return row(e,70);
+      if(e.offsetWidth>130 || e.offsetHeight>60 || e.querySelector('img,video')) return;
+      var t=clean(e.textContent);
+      // A small button holding only an icon.
+      if(close.test(a) || /^[.…•⋯·×✕]+$/.test(t) || (!t && e.textContent.trim())) off(e);
+    });
+    document.querySelectorAll('span,div').forEach(function(e){
+      if(e.children.length || !e.offsetParent) return;
+      var t=clean(e.textContent);
+      if(count.test(t)) return row(e,45);
+      if(/^(استكشاف|discover)$/i.test(t)) return row(e,70);
+      if(/^(المجموعات|groups)$/i.test(t) && e.getBoundingClientRect().top<120) row(e,70);
+    });
+  }
+  var timer;
+  new MutationObserver(function(){
+    if(!timer) timer=setTimeout(function(){timer=0;run();},100);
+  }).observe(document.documentElement,{childList:true,subtree:true});
+  run();
+})();
+''';

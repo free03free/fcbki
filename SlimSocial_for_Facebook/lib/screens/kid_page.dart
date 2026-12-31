@@ -263,6 +263,9 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// The one page the child may stay on: the feed, or the chosen link.
   bool _isHome(Uri uri) {
     if (!_isLink) return uri.path.isEmpty || kFeedPaths.contains(uri.path);
+    if (widget.url == kGroupsFeedUrl &&
+        _isFacebook(uri.host.isEmpty ? 'facebook.com' : uri.host) &&
+        isGroupsFeedPath(uri.path)) return true;
     String trim(String p) => p.replaceAll(RegExp(r'/+$'), '');
     return [Uri.parse(_start), _landed].any(
       (h) =>
@@ -389,6 +392,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               await _run('$kInlineVideoScript;window.slimVideo.strict();', _web);
             }
             await _applyFilters(_web);
+            if (widget.url == kGroupsFeedUrl) {
+              await _run(kOpenPostsTabScript, _web);
+              await _run(kCleanPostsScript, _web);
+            }
             _reveal(const Duration(milliseconds: 1200));
             await _enforce();
           },
@@ -748,6 +755,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             return false;
           }
           // Only the lock button (with its password) leaves the kid feed.
+          // The posts screen asks for the settings PIN, if one is set.
+          if (widget.url == kGroupsFeedUrl) {
+            return unlockSettingsIfNeeded(context);
+          }
           return _isLink;
         },
         child: Scaffold(
@@ -766,7 +777,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 icon: const Icon(Icons.dynamic_feed),
                 onPressed: () => openGroupsFeed(context),
               ),
-            if (_isLink && _places.length > 1)
+            if (_isLink && widget.url != kGroupsFeedUrl && _places.length > 1)
               IconButton(
                 tooltip: 'مجموعاتي وصفحاتي',
                 icon: const Icon(Icons.swap_horiz),
