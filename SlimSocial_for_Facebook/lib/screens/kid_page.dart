@@ -463,8 +463,16 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
   }
 
-  /// Off unless the parent turns it on; "hide videos" still wins.
-  bool get _noVideo => !(sp.getBool('kid_video') ?? false) || videosBlocked();
+  /// In kid mode videos stay off unless the parent turns them on. The posts
+  /// screen opened outside kid mode is the reader's own, so they play there.
+  /// "Hide videos" still wins everywhere.
+  bool get _noVideo {
+    if (videosBlocked()) return true;
+    if (widget.url == kGroupsFeedUrl && !(sp.getBool('kid_mode') ?? false)) {
+      return false;
+    }
+    return !(sp.getBool('kid_video') ?? false);
+  }
 
   Future<void> _blockVideos(WebViewController view) async {
     if (_noVideo) await _run(kBlockVideosScript, view);
@@ -621,6 +629,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         if ('$played' == 'true') {
           _scroll('stop()');
           if (mounted) setState(() => _playing = true);
+          return;
+        }
+        //a player with nothing to play: say so rather than ignore the tap
+        if ('$played'.contains('nosrc')) {
+          _notice('تعذر تشغيل هذا الفيديو');
           return;
         }
       } catch (e) {

@@ -24,21 +24,25 @@ const String kInlineVideoScript = r'''
       e=e.closest('[data-video-url]')||e;
     }
     var v=e.tagName==='VIDEO'?e:e.querySelector('video[data-slim]');
+    if(v && v.tagName==='VIDEO' && !(v.getAttribute('src')||v.currentSrc||v.srcObject||v.querySelector('source'))) return 'nosrc';
     if(!v){
+      if(!e.getAttribute('data-video-url')) return 'nosrc';
       v=document.createElement('video');
       v.setAttribute('data-slim','1');
       v.src=e.getAttribute('data-video-url');
       v.style.cssText='position:absolute;left:0;top:0;width:100%;height:100%;background:#000;z-index:9';
       if(getComputedStyle(e).position==='static') e.style.position='relative';
       e.appendChild(v);
-    } else if(!v.paused){ v.pause(); return; }
+    } else if(!v.paused){ v.pause(); return true; }
     document.querySelectorAll('video').forEach(function(o){if(o!==v) o.pause();});
     document.querySelectorAll('video[data-ok]').forEach(function(o){o.removeAttribute('data-ok');});
     v.setAttribute('data-ok','1');
     v.loop=false; v.muted=false; v.setAttribute('playsinline','');
     var p=v.play(); if(p) p.catch(function(){});
+    return true;
   }
-  function at(x,y){var e=find(x,y); if(e) play(e); return !!e;}
+  // true when a video was handled, 'nosrc' when it has nothing to play.
+  function at(x,y){var e=find(x,y); return e?play(e):false;}
   function toggle(){
     var v=document.querySelector('video[data-ok]');
     if(!v) return;
@@ -59,7 +63,8 @@ const String kInlineVideoScript = r'''
   }
   window.slimVideo={at:at,toggle:toggle,stop:stop,strict:strict};
   document.addEventListener('click',function(ev){
-    if(at(ev.clientX,ev.clientY)){ev.preventDefault();ev.stopImmediatePropagation();}
+    // An unplayable one is left to the page itself.
+    if(at(ev.clientX,ev.clientY)===true){ev.preventDefault();ev.stopImmediatePropagation();}
   },true);
   // Stops Facebook moving on to the next video.
   document.addEventListener('ended',function(ev){ev.stopImmediatePropagation();},true);
