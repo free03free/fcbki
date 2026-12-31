@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/all_posts_page.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/main_screen.dart';
@@ -645,6 +646,17 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         appBar: AppBar(
           title: const Text('مجموعاتي وصفحاتي'),
           actions: [
+            if (_places.isNotEmpty)
+              IconButton(
+              tooltip: 'كل المنشورات',
+              icon: const Icon(Icons.dynamic_feed),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: 'kid'),
+                  builder: (_) => const AllPostsPage(),
+                ),
+              ),
+            ),
             IconButton(
               tooltip: 'إلغاء الحصر',
               icon: const Icon(Icons.shield),
@@ -759,6 +771,17 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _back,
               ),
+            if (!_locked && _places.isNotEmpty)
+              IconButton(
+              tooltip: 'كل المنشورات',
+              icon: const Icon(Icons.dynamic_feed),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  settings: const RouteSettings(name: 'kid'),
+                  builder: (_) => const AllPostsPage(),
+                ),
+              ),
+            ),
             if (_isLink && _places.length > 1)
               IconButton(
                 tooltip: 'مجموعاتي وصفحاتي',

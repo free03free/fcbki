@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/all_posts_page.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/import_groups_page.dart';
@@ -269,6 +270,14 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 child: Text(_title),
               ),
         actions: [
+          if (!widget.manage && widget.groups)
+            IconButton(
+              tooltip: 'كل المنشورات',
+              icon: const Icon(Icons.dynamic_feed),
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const AllPostsPage()),
+              ),
+            ),
           if (widget.manage && widget.groups)
             IconButton(
               tooltip: 'استيراد من حسابي',
