@@ -1,3 +1,5 @@
+import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
+import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/import_groups_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
@@ -63,12 +65,14 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   }
 
   void _openLink(NamedFbLink link) {
-    if (!widget.manage && (sp.getBool(widget.groups ? 'kid_groups' : 'kid_public_links') ?? false)) {
+    final kid = sp.getBool(widget.groups ? 'kid_groups' : 'kid_public_links') ??
+        false;
+    if (!widget.manage && (kid || (readOnlyPlaces() && _opensInFeed(link.url)))) {
       final saved = Uri.parse(link.url);
       // Saved links open here whatever their site, under the same limits.
       if (!(saved.scheme == 'https' || saved.scheme == 'http') ||
           saved.host.isEmpty) {
-        showToast('هذا الرابط غير متاح في وضع الطفل');
+        showToast('هذا الرابط غير متاح في وضع القراءة');
         return;
       }
       Navigator.of(context).push(
@@ -256,6 +260,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: background(widget.groups ? 'bg_groups' : 'bg_app'),
       appBar: AppBar(
         title: widget.manage
             ? Text(_title)

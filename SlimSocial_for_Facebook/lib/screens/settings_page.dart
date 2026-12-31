@@ -1,3 +1,6 @@
+import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
+import 'package:slimsocial_for_facebook/screens/settings_order_page.dart';
+import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/link_icons_refresh_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
@@ -222,7 +225,23 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text('settings'.tr().capitalize())),
+      appBar: AppBar(
+        title: Text('settings'.tr().capitalize()),
+        actions: [
+          IconButton(
+            tooltip: 'ترتيب الأقسام',
+            icon: const Icon(Icons.swap_vert),
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const SettingsOrderPage(),
+                ),
+              );
+              if (mounted) setState(() {});
+            },
+          ),
+        ],
+      ),
       //edge-to-edge is enforced from target sdk 35+, so the transparent
       //navigation bar overlays the page; the app bar already covers the top
       body: SafeArea(
@@ -230,19 +249,100 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         child: SettingsList(
           sections: [
             const CustomSettingsSection(child: SupporterTile()),
-            SettingsSection(
-              title: Text('SlimSocial'.tr()),
+            ..._ordered({
+            'kid': SettingsSection(
+              title: const Text('وضع الطفل والحماية'),
               tiles: <SettingsTile>[
                 SettingsTile.navigation(
-                  leading: const Icon(Icons.privacy_tip),
-                  title: Text('privacy'.tr().capitalize()),
-                  description: Text("disclaimer_privacy".tr()),
+                  onPressed: (context) async {
+                    if (!SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    await sp.setBool('kid_mode', true);
+                    if (!context.mounted) return;
+                    await Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(
+                        settings: const RouteSettings(name: 'kid'),
+                        builder: (_) => const KidPage(),
+                      ),
+                      (route) => false,
+                    );
+                  },
+                  leading: const Icon(Icons.child_care),
+                  title: const Text('تشغيل وضع الطفل'),
                 ),
-              ],
-            ),
-            SettingsSection(
-              title: Text('security'.tr().capitalize()),
-              tiles: <SettingsTile>[
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    if (value && !SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    if (value &&
+                        PrefController.mainScreen() != 'groups' &&
+                        !(sp.getBool('kid_groups') ?? false) &&
+                        !(sp.getBool('kid_public_links') ?? false)) {
+                      showToast('اختر واجهة مجموعاتي أو شغّل وضع الطفل أولاً');
+                      return;
+                    }
+                    setState(() {
+                      sp.setBool('kid_only_saved', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_only_saved') ?? false,
+                  leading: const Icon(Icons.shield_outlined),
+                  title: const Text('منع الصفحة الرئيسية'),
+                  description: const Text('مجموعاتي وصفحاتي فقط، في واجهتها ووضع الطفل'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    if (value && !SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    setState(() {
+                      sp.setBool('kid_groups', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_groups') ?? false,
+                  leading: const Icon(Icons.child_friendly),
+                  title: const Text('وضع الطفل في مجموعاتي'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    if (value && !SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
+                    setState(() {
+                      sp.setBool('kid_public_links', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_public_links') ?? false,
+                  leading: const Icon(Icons.child_friendly),
+                  title: const Text('وضع الطفل في الروابط العامة'),
+                  description: const Text('تُفتح الروابط للتصفح المقيد فقط'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('kid_video', value);
+                    });
+                  },
+                  initialValue: sp.getBool('kid_video') ?? false,
+                  leading: const Icon(Icons.play_circle_outline),
+                  title: const Text('تشغيل الفيديو في وضع الطفل'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('block_external', value);
+                    });
+                  },
+                  initialValue: sp.getBool('block_external') ?? false,
+                  leading: const Icon(Icons.link_off),
+                  title: const Text('حجب الروابط خارج فيسبوك'),
+                ),
                 SettingsTile.switchTile(
                   onToggle: (value) async {
                     final changed = value
@@ -268,9 +368,303 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   ),
               ],
             ),
-            SettingsSection(
-              title: Text('interface'.tr().capitalize()),
+            'links': SettingsSection(
+              title: const Text('مجموعاتي والروابط'),
               tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PlacesControlPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.chrome_reader_mode_outlined),
+                  title: const Text('تحكم المجموعات والصفحات'),
+                  description: const Text('الوضع الصافي للقراءة فقط'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) =>
+                          const PublicLinksPage(manage: true, groups: true),
+                    ),
+                  ),
+                  leading: const Icon(Icons.groups),
+                  title: const Text('مجموعاتي'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const PublicLinksPage(manage: true),
+                    ),
+                  ),
+                  leading: const Icon(Icons.link),
+                  title: Text('public_links'.tr().capitalize()),
+                  description: Text('public_links_desc'.tr()),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(LinkIcons.showKey, value);
+                    });
+                  },
+                  initialValue: LinkIcons.shown,
+                  leading: const Icon(Icons.account_circle_outlined),
+                  title: const Text('إظهار صور الروابط'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) {
+                    if (!LinkIcons.shown) {
+                      showToast('شغّل إظهار صور الروابط أولاً');
+                      return;
+                    }
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const LinkIconsRefreshPage(),
+                      ),
+                    );
+                  },
+                  leading: const Icon(Icons.sync),
+                  title: const Text('تحديث صور كل الروابط'),
+                ),
+              ],
+            ),
+            'hide': SettingsSection(
+              title: const Text('الإخفاء والحظر'),
+              tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const ControlCenterPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.tune),
+                  title: const Text('مركز التحكم'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const HideListPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('قائمة الإخفاء'),
+                ),
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const BlockedWordsPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.block),
+                  title: const Text('الكلمات المحظورة'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) async {
+                    setState(() {
+                      sp.setBool(SpKeys.hideAds, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: sp.getBool(SpKeys.hideAds) ?? true,
+                  leading: const Icon(Icons.hide_source),
+                  title: Text('hide_ads'.tr()),
+                  description: Text(
+                    'ads_blocked_count'
+                        .tr(args: ['${PrefController.getAdsBlockedTotal()}']),
+                  ),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(SpKeys.hidePeopleYouMayKnow, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue:
+                      sp.getBool(SpKeys.hidePeopleYouMayKnow) ?? false,
+                  leading: const Icon(Icons.person_off_outlined),
+                  title: Text('hide_people_you_may_know'.tr()),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(kHideSuggestionsKey, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: sp.getBool(kHideSuggestionsKey) ?? true,
+                  leading: const Icon(Icons.group_off_outlined),
+                  title: const Text('إخفاء اقتراحات المجموعات'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.hideStoriesCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.hideStoriesCss.isEnabled(),
+                  title: Text(CustomCss.hideStoriesCss.key.tr()),
+                  leading: const Icon(Icons.hide_image),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.hideReelsCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.hideReelsCss.isEnabled(),
+                  title: Text(CustomCss.hideReelsCss.key.tr()),
+                  leading: const Icon(Icons.video_library_outlined),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.hideImagesCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.hideImagesCss.isEnabled(),
+                  title: Text(CustomCss.hideImagesCss.key.tr()),
+                  description: Text('hide_images_desc'.tr()),
+                  leading: const Icon(Icons.hide_image_outlined),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.hideVideosCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.hideVideosCss.isEnabled(),
+                  title: Text(CustomCss.hideVideosCss.key.tr()),
+                  description: Text('hide_videos_desc'.tr()),
+                  leading: const Icon(Icons.videocam_off_outlined),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.hideFeedCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.hideFeedCss.isEnabled(),
+                  title: Text(CustomCss.hideFeedCss.key.tr()),
+                  //spelled out because the row hides the main screen of the app,
+                  //and the title alone does not say what is left
+                  description: Text('hide_feed_desc'.tr()),
+                  leading: const Icon(Icons.newspaper_outlined),
+                ),
+              ],
+            ),
+            'style': SettingsSection(
+              title: const Text('المظهر والخلفيات'),
+              tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const BackgroundsPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.palette_outlined),
+                  title: const Text('الخلفيات'),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.darkThemeCss.key, value);
+                    });
+                    //set dark theme
+
+                    final newTheme = value ? ThemeMode.dark : ThemeMode.light;
+                    SlimSocialApp.of(context).changeTheme(newTheme);
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.darkThemeCss.isEnabled(),
+                  title: Text(CustomCss.darkThemeCss.key.tr()),
+                  leading: const Icon(Icons.format_paint),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.fixedBarCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.fixedBarCss.isEnabled(),
+                  leading: const Icon(Icons.vertical_align_top),
+                  title: Text(CustomCss.fixedBarCss.key.tr()),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.centerTextPostsCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.centerTextPostsCss.isEnabled(),
+                  title: Text(CustomCss.centerTextPostsCss.key.tr()),
+                  leading: const Icon(Icons.format_align_center),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(CustomCss.addSpaceBetweenPostsCss.key, value);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: CustomCss.addSpaceBetweenPostsCss.isEnabled(),
+                  title: Text(CustomCss.addSpaceBetweenPostsCss.key.tr()),
+                  leading: const Icon(Icons.format_line_spacing),
+                ),
+                SettingsTile.navigation(
+                  leading: const Icon(Icons.format_size),
+                  title: Text('text_zoom'.tr()),
+                  description: Text('text_zoom_desc'.tr()),
+                  trailing: Text("${PrefController.getTextZoom()}%"),
+                  onPressed: (context) async {
+                    await showTextZoomDialog();
+                    setState(() {});
+                    //the webview re-reads the zoom while the page reloads
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                ),
+              ],
+            ),
+            'interface': SettingsSection(
+              title: const Text('الواجهة والدخول'),
+              tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  onPressed: (context) async {
+                    final current = PrefController.mainScreen();
+                    final chosen = await showDialog<String>(
+                      context: context,
+                      builder: (context) => SimpleDialog(
+                        title: const Text('الواجهة الرئيسية'),
+                        children: [
+                          for (final e in _mainScreens.entries)
+                            RadioListTile<String>(
+                              value: e.key,
+                              groupValue: current,
+                              title: Text(e.value),
+                              onChanged: (v) => Navigator.of(context).pop(v),
+                            ),
+                        ],
+                      ),
+                    );
+                    if (chosen == null || chosen == current) return;
+                    await sp.setString('main_screen', chosen);
+                    if (!context.mounted) return;
+                    await Navigator.of(context).pushAndRemoveUntil(
+                      MaterialPageRoute<void>(builder: (_) => mainScreen()),
+                      (route) => false,
+                    );
+                  },
+                  leading: const Icon(Icons.dashboard_customize_outlined),
+                  title: const Text('الواجهة الرئيسية'),
+                  description: Text(_mainScreens[PrefController.mainScreen()]!),
+                ),
                 SettingsTile.navigation(
                   onPressed: (context) async {
                     final current =
@@ -316,75 +710,10 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.login),
                   title: const Text('إظهار صفحة تسجيل الدخول'),
                 ),
-                SettingsTile.navigation(
-                  onPressed: (context) async {
-                    final current = PrefController.mainScreen();
-                    final chosen = await showDialog<String>(
-                      context: context,
-                      builder: (context) => SimpleDialog(
-                        title: const Text('الواجهة الرئيسية'),
-                        children: [
-                          for (final e in _mainScreens.entries)
-                            RadioListTile<String>(
-                              value: e.key,
-                              groupValue: current,
-                              title: Text(e.value),
-                              onChanged: (v) => Navigator.of(context).pop(v),
-                            ),
-                        ],
-                      ),
-                    );
-                    if (chosen == null || chosen == current) return;
-                    await sp.setString('main_screen', chosen);
-                    if (!context.mounted) return;
-                    await Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute<void>(builder: (_) => mainScreen()),
-                      (route) => false,
-                    );
-                  },
-                  leading: const Icon(Icons.dashboard_customize_outlined),
-                  title: const Text('الواجهة الرئيسية'),
-                  description: Text(_mainScreens[PrefController.mainScreen()]!),
-                ),
-                SettingsTile.navigation(
-                  onPressed: (context) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => const PublicLinksPage(manage: true),
-                    ),
-                  ),
-                  leading: const Icon(Icons.link),
-                  title: Text('public_links'.tr().capitalize()),
-                  description: Text('public_links_desc'.tr()),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(LinkIcons.showKey, value);
-                    });
-                  },
-                  initialValue: LinkIcons.shown,
-                  leading: const Icon(Icons.account_circle_outlined),
-                  title: const Text('إظهار صور الروابط'),
-                ),
-                SettingsTile.navigation(
-                  onPressed: (context) {
-                    if (!LinkIcons.shown) {
-                      showToast('شغّل إظهار صور الروابط أولاً');
-                      return;
-                    }
-                    Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const LinkIconsRefreshPage(),
-                      ),
-                    );
-                  },
-                  leading: const Icon(Icons.sync),
-                  title: const Text('تحديث صور كل الروابط'),
-                ),
               ],
             ),
-            SettingsSection(
-              title: Text('Facebook'.tr()),
+            'facebook': SettingsSection(
+              title: const Text('فيسبوك والتصفح'),
               tiles: <SettingsTile>[
                 SettingsTile.switchTile(
                   onToggle: (value) {
@@ -406,157 +735,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   leading: const Icon(Icons.chat_bubble_outline),
                   title: Text('start_on_messenger'.tr()),
                   description: Text('start_on_messenger_desc'.tr()),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) async {
-                    setState(() {
-                      sp.setBool(SpKeys.hideAds, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: sp.getBool(SpKeys.hideAds) ?? true,
-                  leading: const Icon(Icons.hide_source),
-                  title: Text('hide_ads'.tr()),
-                  description: Text(
-                    'ads_blocked_count'
-                        .tr(args: ['${PrefController.getAdsBlockedTotal()}']),
-                  ),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(SpKeys.hidePeopleYouMayKnow, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue:
-                      sp.getBool(SpKeys.hidePeopleYouMayKnow) ?? false,
-                  leading: const Icon(Icons.person_off_outlined),
-                  title: Text('hide_people_you_may_know'.tr()),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool('block_external', value);
-                    });
-                  },
-                  initialValue: sp.getBool('block_external') ?? false,
-                  leading: const Icon(Icons.link_off),
-                  title: const Text('حجب الروابط خارج فيسبوك'),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    if (value && !SettingsLock.isEnabled()) {
-                      showToast('عيّن رمز قفل الإعدادات أولاً');
-                      return;
-                    }
-                    setState(() {
-                      sp.setBool('kid_groups', value);
-                    });
-                  },
-                  initialValue: sp.getBool('kid_groups') ?? false,
-                  leading: const Icon(Icons.child_friendly),
-                  title: const Text('وضع الطفل في مجموعاتي'),
-                ),
-                SettingsTile.navigation(
-                  onPressed: (context) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) =>
-                          const PublicLinksPage(manage: true, groups: true),
-                    ),
-                  ),
-                  leading: const Icon(Icons.groups),
-                  title: const Text('مجموعاتي'),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool('kid_video', value);
-                    });
-                  },
-                  initialValue: sp.getBool('kid_video') ?? false,
-                  leading: const Icon(Icons.play_circle_outline),
-                  title: const Text('تشغيل الفيديو في وضع الطفل'),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    if (value && !SettingsLock.isEnabled()) {
-                      showToast('عيّن رمز قفل الإعدادات أولاً');
-                      return;
-                    }
-                    setState(() {
-                      sp.setBool('kid_public_links', value);
-                    });
-                  },
-                  initialValue: sp.getBool('kid_public_links') ?? false,
-                  leading: const Icon(Icons.child_friendly),
-                  title: const Text('وضع الطفل في الروابط العامة'),
-                  description: const Text('تُفتح الروابط للتصفح المقيد فقط'),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    if (value &&
-                        !(sp.getBool('kid_groups') ?? false) &&
-                        !(sp.getBool('kid_public_links') ?? false)) {
-                      showToast('شغّل وضع الطفل في مجموعاتي أو الروابط أولاً');
-                      return;
-                    }
-                    setState(() {
-                      sp.setBool('kid_only_saved', value);
-                    });
-                  },
-                  initialValue: sp.getBool('kid_only_saved') ?? false,
-                  leading: const Icon(Icons.shield_outlined),
-                  title: const Text('مجموعاتي وصفحاتي فقط'),
-                  description: const Text('بلا صفحة رئيسية في وضع الطفل'),
-                ),
-                SettingsTile.navigation(
-                  onPressed: (context) async {
-                    if (!SettingsLock.isEnabled()) {
-                      showToast('عيّن رمز قفل الإعدادات أولاً');
-                      return;
-                    }
-                    await sp.setBool('kid_mode', true);
-                    if (!context.mounted) return;
-                    await Navigator.of(context).pushAndRemoveUntil(
-                      MaterialPageRoute<void>(
-                        settings: const RouteSettings(name: 'kid'),
-                        builder: (_) => const KidPage(),
-                      ),
-                      (route) => false,
-                    );
-                  },
-                  leading: const Icon(Icons.child_care),
-                  title: const Text('تشغيل وضع الطفل'),
-                ),
-                SettingsTile.navigation(
-                  onPressed: (context) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => const ControlCenterPage(),
-                    ),
-                  ),
-                  leading: const Icon(Icons.tune),
-                  title: const Text('مركز التحكم'),
-                ),
-                SettingsTile.navigation(
-                  onPressed: (context) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => const HideListPage(),
-                    ),
-                  ),
-                  leading: const Icon(Icons.visibility_off_outlined),
-                  title: const Text('قائمة الإخفاء'),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(kHideSuggestionsKey, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: sp.getBool(kHideSuggestionsKey) ?? true,
-                  leading: const Icon(Icons.group_off_outlined),
-                  title: const Text('إخفاء اقتراحات المجموعات'),
                 ),
                 SettingsTile.switchTile(
                   onToggle: (value) {
@@ -617,21 +795,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ],
             ),
-            SettingsSection(
-              title: const Text('الحماية بالكلمات'),
-              tiles: [
-                SettingsTile.navigation(
-                  onPressed: (context) => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (context) => const BlockedWordsPage(),
-                    ),
-                  ),
-                  leading: const Icon(Icons.block),
-                  title: const Text('الكلمات المحظورة'),
-                ),
-              ],
-            ),
-            SettingsSection(
+            'permissions': SettingsSection(
               title: Text('permissions'.tr().capitalize()),
               tiles: <SettingsTile>[
                 SettingsTile.switchTile(
@@ -694,132 +858,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ],
             ),
-            SettingsSection(
-              title: Text('style'.tr().capitalize()),
-              tiles: <SettingsTile>[
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.darkThemeCss.key, value);
-                    });
-                    //set dark theme
-
-                    final newTheme = value ? ThemeMode.dark : ThemeMode.light;
-                    SlimSocialApp.of(context).changeTheme(newTheme);
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.darkThemeCss.isEnabled(),
-                  title: Text(CustomCss.darkThemeCss.key.tr()),
-                  leading: const Icon(Icons.format_paint),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.fixedBarCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.fixedBarCss.isEnabled(),
-                  leading: const Icon(Icons.vertical_align_top),
-                  title: Text(CustomCss.fixedBarCss.key.tr()),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.hideStoriesCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.hideStoriesCss.isEnabled(),
-                  title: Text(CustomCss.hideStoriesCss.key.tr()),
-                  leading: const Icon(Icons.hide_image),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.hideReelsCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.hideReelsCss.isEnabled(),
-                  title: Text(CustomCss.hideReelsCss.key.tr()),
-                  leading: const Icon(Icons.video_library_outlined),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.hideImagesCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.hideImagesCss.isEnabled(),
-                  title: Text(CustomCss.hideImagesCss.key.tr()),
-                  description: Text('hide_images_desc'.tr()),
-                  leading: const Icon(Icons.hide_image_outlined),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.hideVideosCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.hideVideosCss.isEnabled(),
-                  title: Text(CustomCss.hideVideosCss.key.tr()),
-                  description: Text('hide_videos_desc'.tr()),
-                  leading: const Icon(Icons.videocam_off_outlined),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.hideFeedCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.hideFeedCss.isEnabled(),
-                  title: Text(CustomCss.hideFeedCss.key.tr()),
-                  //spelled out because the row hides the main screen of the app,
-                  //and the title alone does not say what is left
-                  description: Text('hide_feed_desc'.tr()),
-                  leading: const Icon(Icons.newspaper_outlined),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.centerTextPostsCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.centerTextPostsCss.isEnabled(),
-                  title: Text(CustomCss.centerTextPostsCss.key.tr()),
-                  leading: const Icon(Icons.format_align_center),
-                ),
-                SettingsTile.switchTile(
-                  onToggle: (value) {
-                    setState(() {
-                      sp.setBool(CustomCss.addSpaceBetweenPostsCss.key, value);
-                    });
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                  initialValue: CustomCss.addSpaceBetweenPostsCss.isEnabled(),
-                  title: Text(CustomCss.addSpaceBetweenPostsCss.key.tr()),
-                  leading: const Icon(Icons.format_line_spacing),
-                ),
-                SettingsTile.navigation(
-                  leading: const Icon(Icons.format_size),
-                  title: Text('text_zoom'.tr()),
-                  description: Text('text_zoom_desc'.tr()),
-                  trailing: Text("${PrefController.getTextZoom()}%"),
-                  onPressed: (context) async {
-                    await showTextZoomDialog();
-                    setState(() {});
-                    //the webview re-reads the zoom while the page reloads
-                    ref.invalidate(fbWebViewProvider);
-                  },
-                ),
-              ],
-            ),
-            SettingsSection(
+            'advanced': SettingsSection(
               title: Text('advanced'.tr().capitalize()),
               tiles: <SettingsTile>[
                 SettingsTile.navigation(
@@ -917,9 +956,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ],
             ),
-            SettingsSection(
-              title: Text('contribute'.tr().capitalize()),
+            'about': SettingsSection(
+              title: Text('the_project'.tr().capitalize()),
               tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  leading: const Icon(Icons.privacy_tip),
+                  title: Text('privacy'.tr().capitalize()),
+                  description: Text("disclaimer_privacy".tr()),
+                ),
                 SettingsTile.navigation(
                   leading: const Icon(Icons.share),
                   title: Text('shareapp'.tr()),
@@ -937,14 +981,6 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                       await storeServices.requestReview();
                     },
                   ),
-                //donations moved to the supporter tile at the top of this
-                //screen: a Play subscription with a one-time tip under it, or
-                //a PayPal donation where there is no Play billing
-              ],
-            ),
-            SettingsSection(
-              title: Text('the_project'.tr().capitalize()),
-              tiles: <SettingsTile>[
                 SettingsTile.navigation(
                   leading: const Icon(Icons.bug_report),
                   title: Text('report_issue'.tr()),
@@ -965,11 +1001,16 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 ),
               ],
             ),
+            }),
           ],
         ),
       ),
     );
   }
+
+  /// The sections in the order chosen on [SettingsOrderPage].
+  List<SettingsSection> _ordered(Map<String, SettingsSection> sections) =>
+      [for (final id in settingsOrder()) sections[id]!];
 
   Future<bool> handlePermission(bool isTurningOn, Permission permission) async {
     final status = await permission.status;

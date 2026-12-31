@@ -1,3 +1,5 @@
+import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
+import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
 import 'package:slimsocial_for_facebook/utils/stories_block.dart';
@@ -99,6 +101,53 @@ class _HomePageState extends ConsumerState<HomePage> {
   void _backToMain() {
     if (mounted) Navigator.of(context).popUntil((route) => route.isFirst);
   }
+  /// "Saved groups and pages only", while "my groups" is the main screen.
+  bool get _onlySaved =>
+      !widget.signIn &&
+      PrefController.mainScreen() == 'groups' &&
+      (sp.getBool('kid_only_saved') ?? false);
+
+  /// Until the first load of a saved link ends, Facebook may rename it.
+  bool _startSaved = false;
+  bool _firstLoadDone = false;
+
+  /// The address the saved link ended up on.
+  Uri? _landed;
+
+  bool _isSaved(Uri uri) {
+    String trim(String p) => p.replaceAll(RegExp(r'/+$'), '');
+    final places = [
+      ...PrefController.getGroupLinks().map((l) => Uri.tryParse(l.url)),
+      ...PrefController.getCustomPublicLinks().map((l) => Uri.tryParse(l.url)),
+      _landed,
+    ];
+    return places.any((place) {
+      if (place == null || !place.host.endsWith('facebook.com')) return false;
+      final saved = trim(place.path);
+      if (saved.isEmpty) return false;
+      if (saved == '/profile.php') {
+        return trim(uri.path) == saved &&
+            uri.queryParameters['id'] == place.queryParameters['id'];
+      }
+      // The place itself and what is under it, such as a group's posts.
+      return trim(uri.path) == saved || uri.path.startsWith('$saved/');
+    });
+  }
+
+  /// Whether [uri] may be shown while only saved places are allowed.
+  bool _allowedPlace(Uri uri) {
+    final host = uri.host;
+    if (host != 'facebook.com' && !host.endsWith('.facebook.com')) {
+      return false;
+    }
+    if (_isAuthUrl(uri.toString())) return true;
+    if (uri.path.isEmpty || kFeedPaths.contains(uri.path)) return false;
+    // Photos and single posts opened from a saved place.
+    if (RegExp(r'^/(photo(\.php)?|media|story\.php|permalink\.php)(/|$)')
+        .hasMatch(uri.path)) return true;
+    return _isSaved(uri) || (_startSaved && !_firstLoadDone);
+  }
+
   AndroidWebViewController? _androidController;
   bool isLoading = false;
   bool isScontentUrl = false;
@@ -191,6 +240,7 @@ class _HomePageState extends ConsumerState<HomePage> {
       lastUserAgent: sp.getString(SpKeys.lastFeedUserAgent),
       incoming: pending == Uri.parse(kTouchFacebookHomeUrl) ? null : pending,
     );
+    _startSaved = _isSaved(startUrl);
     final controller = WebViewController(
       onPermissionRequest: handleWebViewPermissionRequest,
     )
@@ -346,6 +396,10 @@ class _HomePageState extends ConsumerState<HomePage> {
             );
             _retryPolicy.onNavigationFinished();
             try {
+              if (!_firstLoadDone) {
+                if (_startSaved) _landed = Uri.tryParse(url);
+                _firstLoadDone = true;
+              }
               await runJs();
               await _checkLogin();
             } finally {
@@ -378,6 +432,15 @@ class _HomePageState extends ConsumerState<HomePage> {
                 seen != null &&
                 seen.host.endsWith('facebook.com') &&
                 kFeedPaths.contains(seen.path)) {
+              _backToMain();
+              return;
+            }
+            // Facebook also moves between pages without loading them.
+            if (_onlySaved &&
+                seen != null &&
+                seen.host.isNotEmpty &&
+                !_allowedPlace(seen)) {
+              showToast('متاح: مجموعاتي وصفحاتي فقط');
               _backToMain();
               return;
             }
@@ -571,6 +634,14 @@ class _HomePageState extends ConsumerState<HomePage> {
   ) async {
     final uri = Uri.parse(request.url);
     if (isBlockedViewer(uri.path)) return NavigationDecision.prevent;
+    // Downloads are not pages, so they keep their own handling below.
+    if (_onlySaved &&
+        request.isMainFrame &&
+        classifyDownloadRequest(uri) == DownloadKind.none &&
+        !_allowedPlace(uri)) {
+      showToast('متاح: مجموعاتي وصفحاتي فقط');
+      return NavigationDecision.prevent;
+    }
     //a full Facebook address names the person reading it, and debugPrint output
     //is collected as a breadcrumb on anything reported afterwards
     if (kDebugMode) debugPrint("onNavigationRequest: ${request.url}");
@@ -1189,6 +1260,22 @@ class _HomePageState extends ConsumerState<HomePage> {
       await runIsolatedJs(
         'control center',
         () => _controller.runJavaScript(control),
+      );
+    }
+
+    final places = placesScript();
+    if (places != null) {
+      await runIsolatedJs(
+        'places control',
+        () => _controller.runJavaScript(places),
+      );
+    }
+
+    final paint = backgroundScript();
+    if (paint != null) {
+      await runIsolatedJs(
+        'background',
+        () => _controller.runJavaScript(paint),
       );
     }
 

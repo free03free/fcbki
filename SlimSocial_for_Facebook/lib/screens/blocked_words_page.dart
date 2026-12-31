@@ -54,7 +54,8 @@ String? blockedWordsScript(String home) {
   var leaving=false;
   function run(){
     if(!document.body) return;
-    if(/^\\/(home\\.php|groups\\/[^\\/]+\\/?)?\$/.test(location.pathname)){
+    // Lists of posts: the feed, a group and a Facebook page.
+    if(/^\\/(home\\.php|profile\\.php|groups\\/[^\\/]+\\/?|(p|people|pages)\\/[^\\/]+(\\/\\d+)?\\/?|(?!(photo|story|permalink|search|watch|reels?|stories)(\\.php)?(\\/|\$))[^\\/]+\\/?)?\$/.test(location.pathname)){
       leaving=false;
       document.querySelectorAll('div[data-tracking-duration-id],div[role="article"]').forEach(function(p){
         var bad=hit(textOf(p));

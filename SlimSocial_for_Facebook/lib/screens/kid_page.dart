@@ -1,3 +1,5 @@
+import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
+import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
@@ -420,6 +422,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       storiesBlockScript(PrefController.getHomePage()),
       hideListScript(),
       controlScript(),
+      backgroundScript(),
+      placesScript(),
       '$_kKidScript;window.slimKid.banner();',
     ]) {
       await _run(js, view);
@@ -637,6 +641,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   Widget _savedOnly() => WillPopScope(
         onWillPop: () async => _isLink,
         child: Scaffold(
+        backgroundColor: background('bg_groups'),
         appBar: AppBar(
           title: const Text('مجموعاتي وصفحاتي'),
           actions: [
