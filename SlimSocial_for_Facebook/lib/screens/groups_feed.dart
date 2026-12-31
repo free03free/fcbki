@@ -42,6 +42,18 @@ const kOpenPostsTabScript = r'''
 })();
 ''';
 
+/// True when the home feed is showing: it has the same address as the posts
+/// tab, so it is known by its story and new post boxes.
+const kIsHomeFeedScript = r'''
+(function(){
+  var re=/^(إنشاء قصة|create story|بم تفكر|what's on your mind)/i;
+  return Array.from(document.querySelectorAll('[aria-label],span,div')).some(function(e){
+    var a=e.getAttribute('aria-label') || (e.children.length?'':e.textContent);
+    return re.test(a.replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').replace(/’/g,"'").trim());
+  });
+})()
+''';
+
 /// The addresses of the groups screen and its tabs, not of any single group.
 bool isGroupsFeedPath(String path) =>
     RegExp(r'^/groups(/feed|/posts)?/?$').hasMatch(path);
@@ -83,6 +95,8 @@ const kCleanPostsScript = r'''
     });
   }
   function run(){
+    // An open photo keeps its own close button, or "back" loses the place.
+    if(window.slimViewing) return;
     document.querySelectorAll('[role="button"],button,[aria-label]').forEach(function(e){
       if(!e.offsetParent) return;
       var a=clean(e.getAttribute('aria-label'));

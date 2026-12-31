@@ -19,6 +19,10 @@ const String kInlineVideoScript = r'''
     return null;
   }
   function play(e){
+    // An empty player cannot play: use the address held by its container.
+    if(e.tagName==='VIDEO' && !(e.getAttribute('src')||e.currentSrc||e.srcObject||e.querySelector('source'))){
+      e=e.closest('[data-video-url]')||e;
+    }
     var v=e.tagName==='VIDEO'?e:e.querySelector('video[data-slim]');
     if(!v){
       v=document.createElement('video');

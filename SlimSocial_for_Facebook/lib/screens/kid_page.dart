@@ -2,6 +2,7 @@ import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/screens/main_screen.dart';
+import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
 
@@ -33,6 +34,7 @@ document.querySelectorAll('video').forEach(function(v){v.pause();}));''';
 
 /// Lets videos play again once the photo is closed.
 const _kAllowPlay = r'''
+window.slimViewing=false;
 window.slimNoPlay&&(document.removeEventListener('play',window.slimNoPlay,true),
 window.slimNoPlay=null);''';
 
@@ -107,6 +109,7 @@ window.slimKid=window.slimKid||(function(){
         var sc=scroller(), post=tile.closest('[data-tracking-duration-id]');
         window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
           id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
+        window.slimViewing=true;
         hit.click();return true;
       }
       var count=/^(\+[0-9٠-٩۰-۹]+|[0-9٠-٩۰-۹]+\+)$/;
@@ -326,6 +329,23 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     return false;
   }
 
+  /// Reloads the posts screen if the page slipped to the home feed.
+  Future<void> _guardPosts() async {
+    if (widget.url != kGroupsFeedUrl) return;
+    await Future<void>.delayed(const Duration(milliseconds: 800));
+    if (!mounted || !_postsReady || _locked) return;
+    try {
+      final home = await _web.runJavaScriptReturningResult(kIsHomeFeedScript);
+      if ('$home' != 'true' || !mounted) return;
+    } catch (_) {
+      return;
+    }
+    _notice('مُنع الخروج من شاشة المنشورات');
+    _postsReady = false;
+    _shield();
+    await _web.loadRequest(Uri.parse(_start));
+  }
+
   /// Called only after the blocking scripts have been applied.
   void _reveal(Duration after) {
     _shieldTimer?.cancel();
@@ -396,7 +416,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             // In the viewer Facebook may show an album under a bare "/".
             if (_viewing && (path == '/' || _isViewPage(uri))) return;
             // The posts tab moves to "/" without loading a new page.
-            if (widget.url == kGroupsFeedUrl && path == '/') return;
+            if (widget.url == kGroupsFeedUrl && path == '/') {
+              unawaited(_guardPosts());
+              return;
+            }
             if (path.isEmpty ||
                 _isHome(uri) ||
                 _isAuth(path) ||
@@ -489,6 +512,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             _isAuth(path) ||
             (_viewing && (path == '/' || _isViewPage(uri))) ||
             (widget.url == kGroupsFeedUrl && path == '/'));
+    if (path == '/') unawaited(_guardPosts());
     if (allowed || _settle(uri)) return;
     _notice('أُغلقت صفحة: $path');
     setState(() {
@@ -791,9 +815,21 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             return false;
           }
           // Only the lock button (with its password) leaves the kid feed.
-          // The posts screen asks for the settings PIN, if one is set.
+          // Leaving the posts screen always lands on "my groups", with
+          // nothing behind it. Kid mode has no such screen: it asks the PIN.
           if (widget.url == kGroupsFeedUrl) {
-            return unlockSettingsIfNeeded(context);
+            if (sp.getBool('kid_mode') ?? false) {
+              return unlockSettingsIfNeeded(context);
+            }
+            unawaited(
+              Navigator.of(context).pushAndRemoveUntil(
+                MaterialPageRoute<void>(
+                  builder: (_) => const PublicLinksPage(groups: true),
+                ),
+                (_) => false,
+              ),
+            );
+            return false;
           }
           return _isLink;
         },
