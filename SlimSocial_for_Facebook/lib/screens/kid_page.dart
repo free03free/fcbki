@@ -8,6 +8,7 @@ import 'dart:async';
 
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
 import 'package:slimsocial_for_facebook/utils/stories_block.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
@@ -107,7 +108,7 @@ window.slimKid=window.slimKid||(function(){
         var a=hit.closest('a[href]');
         if(a && !window.slimKid.view.test(a.pathname)) return false;
         var sc=scroller(), post=tile.closest('[data-tracking-duration-id]');
-        window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,state:state(),old:closers(),
+        window.slimKid.spot={el:sc,top:sc.scrollTop,href:location.href,path:location.pathname,state:state(),old:closers(),
           id:post&&post.getAttribute('data-tracking-duration-id'),y:post?post.getBoundingClientRect().top:0};
         window.slimViewing=true;
         hit.click();return true;
@@ -137,19 +138,37 @@ window.slimKid=window.slimKid||(function(){
       });
       return grid ? open(t.el) : false;
     },
+    // True once the posts themselves are on screen again. The address alone
+    // is not enough: a grid may open over the feed without changing it.
+    there:function(){
+      var p=window.slimKid.spot;
+      if(!p) return true;
+      if(location.pathname!==p.path) return false;
+      var post=p.id && document.querySelector('[data-tracking-duration-id="'+CSS.escape(p.id)+'"]');
+      var area=p.el!==document.scrollingElement && p.el.isConnected ? p.el : post && post.parentElement;
+      if(area && area.getClientRects().length) return area.contains(document.elementFromPoint(innerWidth/2,innerHeight/2));
+      return !closers().some(function(e){return p.old.indexOf(e)<0;});
+    },
     back:function(){
       stop();
       var p=window.slimKid.spot;
       // Only a button that appeared with the photo: the page's own "back"
       // button (a group header, say) would leave the feed.
       var b=closers().filter(function(e){return !p || p.old.indexOf(e)<0;}).pop();
-      if(b) b.click();
+      // The page may reuse a button it already had: take one only if it is
+      // on top right now, so it belongs to what covers the posts.
+      if(!b && p && !window.slimKid.there()) b=closers().filter(function(e){
+        var r=e.getBoundingClientRect();
+        return e.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
+      }).pop();
+      if(p && window.slimKid.there()){}
+      else if(b) b.click();
       else if(!p || location.href!==p.href || state()!==p.state) history.back();
       if(!p) return;
       var tries=0, good=0;
       timer=setInterval(function(){
         if(++tries>24) return clearInterval(timer);
-        if(location.href!==p.href) return;
+        if(!window.slimKid.there()) return;
         var sc=p.el.isConnected?p.el:scroller();
         var post=p.id && document.querySelector('[data-tracking-duration-id="'+CSS.escape(p.id)+'"]');
         var off=post?post.getBoundingClientRect().top-p.y:p.top-sc.scrollTop;
@@ -284,6 +303,55 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// True from the child's tap on a video until it is closed with back.
   bool _playing = false;
 
+  /// The playing video fills the screen. The touch layer stays above it.
+  bool _full = false;
+
+  /// Full screen starts upright; the rotate button turns it sideways.
+  bool _landscape = false;
+
+  Future<void> _turn(bool landscape) async {
+    _landscape = landscape;
+    await SystemChrome.setPreferredOrientations(
+      landscape
+          ? [
+              DeviceOrientation.landscapeLeft,
+              DeviceOrientation.landscapeRight,
+            ]
+          : [DeviceOrientation.portraitUp],
+    );
+  }
+
+  Future<void> _enterFull() async {
+    var shape = '';
+    try {
+      shape = '${await _web.runJavaScriptReturningResult(
+        'window.slimVideo?window.slimVideo.full():"";',
+      )}';
+    } catch (e) {
+      debugPrint('kid page: $e');
+    }
+    if (!mounted || !_playing) return;
+    if (!shape.contains('wide') && !shape.contains('tall')) {
+      showToast('تعذّر تكبير هذا الفيديو');
+      return;
+    }
+    setState(() => _full = true);
+    await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+    if (mounted && _full) await _turn(false);
+  }
+
+  Future<void> _exitFull() async {
+    if (!_full) return;
+    if (mounted) setState(() => _full = false);
+    _restoreScreen();
+    await _run('window.slimVideo&&window.slimVideo.small();', _web);
+  }
+
+  void _restoreScreen() {
+    SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
+    SystemChrome.setPreferredOrientations([]);
+  }
+
   /// No swipe reaches the page while this is true.
   bool get _locked => _viewing || _playing;
 
@@ -360,6 +428,9 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// A second back press while closing would leave the feed.
   bool _closing = false;
 
+  /// Back presses that did not bring the posts back.
+  int _failedBacks = 0;
+
   @override
   void initState() {
     super.initState();
@@ -404,6 +475,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
           },
           onPageStarted: (_) {
             _postsReady = false;
+            unawaited(_exitFull());
             _settleUntil = DateTime.now().add(const Duration(seconds: 20));
             if (mounted) _shield();
             _blockVideos(_web);
@@ -523,6 +595,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     if (path == '/') unawaited(_guardPosts());
     if (allowed || _settle(uri)) return;
     _notice('أُغلقت صفحة: $path');
+    await _exitFull();
     setState(() {
       _photo = null;
       _viewing = false;
@@ -535,6 +608,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _shieldTimer?.cancel();
+    if (_full) _restoreScreen();
     super.dispose();
   }
 
@@ -660,6 +734,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   // Never reloads the feed: the reader returns to the same post.
   Future<void> _back() async {
+    // Back leaves full screen first; the video keeps playing.
+    if (_full) {
+      await _exitFull();
+      return;
+    }
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.stop();');
       if (mounted) setState(() => _playing = false);
@@ -679,18 +758,25 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     await _run('$_kKidScript;window.slimKid.back();');
     // Stay in viewing mode until the feed is really back. Ending it on a fixed
     // delay made a slow phone look off-feed, and the feed was reloaded.
-    for (var i = 0; i < 20; i++) {
+    var returned = false;
+    for (var i = 0; i < 20 && !returned; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (!mounted) return;
-      final uri = Uri.tryParse(await _web.currentUrl() ?? '') ?? Uri();
-      if (uri.path.isEmpty ||
-          _isHome(uri) ||
-          (widget.url == kGroupsFeedUrl && uri.path == '/')) {
-        break;
+      try {
+        final there = await _web.runJavaScriptReturningResult(
+          '!window.slimKid||window.slimKid.there();',
+        );
+        returned = '$there' == 'true';
+      } catch (e) {
+        debugPrint('kid page: $e');
       }
     }
     _closing = false;
     if (!mounted) return;
+    // Keep the back button while the grid is still up. A second failure
+    // releases it, so the reader is never held in this mode.
+    if (!returned && ++_failedBacks < 2) return;
+    _failedBacks = 0;
     setState(() => _viewing = false);
     await _run(_kAllowPlay, _web);
     await _enforce();
@@ -847,10 +933,17 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
           return _isLink;
         },
         child: Scaffold(
-        appBar: AppBar(
+        backgroundColor: _full ? Colors.black : null,
+        appBar: _full ? null : AppBar(
           automaticallyImplyLeading: _isLink,
           title: const Text('Facebook'),
           actions: [
+            if (_playing)
+              IconButton(
+                tooltip: 'ملء الشاشة',
+                icon: const Icon(Icons.fullscreen),
+                onPressed: _enterFull,
+              ),
             if (_locked)
               IconButton(
                 icon: const Icon(Icons.arrow_back),
@@ -940,6 +1033,27 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            if (_full)
+              Positioned(
+                top: 12,
+                right: 12,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    IconButton.filledTonal(
+                      tooltip: 'تدوير',
+                      icon: const Icon(Icons.screen_rotation),
+                      onPressed: () => _turn(!_landscape),
+                    ),
+                    const SizedBox(width: 12),
+                    IconButton.filledTonal(
+                      tooltip: 'تصغير',
+                      icon: const Icon(Icons.fullscreen_exit),
+                      onPressed: _exitFull,
+                    ),
+                  ],
+                ),
+              ),
           ],
         ),
       ),

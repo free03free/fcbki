@@ -61,6 +61,9 @@ String? placesScript() {
     document.querySelectorAll('[role="button"],button,[aria-label]').forEach(function(e){
       if(!e.offsetParent || e.offsetWidth>130 || e.offsetHeight>60) return;
       if(e.querySelector('img,video')) return;
+      // "Back" and "close" are icons too, but they are not "..." buttons.
+      var nav='[aria-label="رجوع"],[aria-label="عودة"],[aria-label="السابق"],[aria-label="إغلاق"],[aria-label="Back"],[aria-label="Close"]';
+      if(e.closest(nav) || e.querySelector(nav)) return;
       var a=(e.getAttribute('aria-label')||'').trim();
       var t=e.textContent.replace(/[\\s\\u200E\\u200F]/g,'');
       var labelled=/^(المزيد|مزيد من|خيارات|إجراءات|more\$|more options|actions)/i.test(a) && !/عرض المزيد/.test(t);
@@ -82,7 +85,8 @@ String? placesScript() {
   }
   function run(){
     if(!window.slimPostsTab && /^\\/(home\\.php)?\$/.test(location.pathname)) return;
-    if(on.indexOf('dots')>=0) dots();
+    // An open photo keeps its own buttons, or "back" loses the place.
+    if(on.indexOf('dots')>=0 && !window.slimViewing) dots();
     if(on.indexOf('members')>=0) members();
     if(on.indexOf('tabs')>=0)
       document.querySelectorAll('[role="tablist"],[role="tab"]').forEach(off);

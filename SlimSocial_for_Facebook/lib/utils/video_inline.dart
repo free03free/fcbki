@@ -48,7 +48,33 @@ const String kInlineVideoScript = r'''
     if(!v) return;
     if(v.paused){var p=v.play(); if(p) p.catch(function(){});} else v.pause();
   }
+  // Full screen without Facebook's player or any controls: the tapped video is
+  // lifted to the top layer where it is, so the page itself does not change.
+  var big=null, old='';
+  function full(){
+    var v=document.querySelector('video[data-ok]');
+    if(!v || !v.showPopover) return '';
+    try{
+      small();
+      old=v.style.cssText;
+      v.setAttribute('popover','manual');
+      v.showPopover();
+      v.style.cssText='position:fixed;inset:0;margin:0;padding:0;border:0;width:100vw;height:100vh;max-width:none;max-height:none;object-fit:contain;background:#000';
+      big=v;
+    }catch(e){v.removeAttribute('popover');return '';}
+    return v.videoWidth>v.videoHeight?'wide':'tall';
+  }
+  function small(){
+    var v=big; big=null;
+    if(!v) return;
+    try{v.hidePopover();}catch(e){}
+    v.removeAttribute('popover');
+    v.style.cssText=old;
+    // The screen may have rotated: bring the same video back into view.
+    setTimeout(function(){v.scrollIntoView({block:'center'});},600);
+  }
   function stop(){
+    small();
     document.querySelectorAll('video').forEach(function(v){v.removeAttribute('data-ok'); v.pause();});
   }
   // Kid mode: only a video the child tapped may play.
@@ -61,7 +87,7 @@ const String kInlineVideoScript = r'''
     },true);
     document.querySelectorAll('video:not([data-ok])').forEach(function(v){v.pause();});
   }
-  window.slimVideo={at:at,toggle:toggle,stop:stop,strict:strict};
+  window.slimVideo={at:at,full:full,small:small,toggle:toggle,stop:stop,strict:strict};
   document.addEventListener('click',function(ev){
     // An unplayable one is left to the page itself.
     if(at(ev.clientX,ev.clientY)===true){ev.preventDefault();ev.stopImmediatePropagation();}
