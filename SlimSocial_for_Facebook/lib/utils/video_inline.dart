@@ -10,7 +10,7 @@ const String kInlineVideoScript = r'''
   }
   function find(x,y){
     var n=document.elementFromPoint(x,y);
-    for(var i=0;n && i<5 && n!==document.body;i++,n=n.parentElement){
+    for(var i=0;n && i<9 && n!==document.body;i++,n=n.parentElement){
       if(n.matches(S)) return n;
       if(n.offsetHeight>innerHeight) break;
       var m=Array.from(n.querySelectorAll(S)).find(function(e){return inside(e,x,y);});

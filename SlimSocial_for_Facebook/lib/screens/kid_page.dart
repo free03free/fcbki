@@ -306,6 +306,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     });
   }
 
+  bool _postsReady = false;
+
   Future<bool> _isGroupsScreen() async {
     for (var i = 0; i < 20 && mounted; i++) {
       try {
@@ -381,6 +383,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             return NavigationDecision.prevent;
           },
           onPageStarted: (_) {
+            _postsReady = false;
             _settleUntil = DateTime.now().add(const Duration(seconds: 20));
             if (mounted) _shield();
             _blockVideos(_web);
@@ -412,7 +415,9 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               await _run('$kInlineVideoScript;window.slimVideo.strict();', _web);
             }
             await _applyFilters(_web);
-            if (widget.url == kGroupsFeedUrl) {
+            // Checked once per load: coming back from a photo must not
+            // press the tab or check the screen again.
+            if (widget.url == kGroupsFeedUrl && !_postsReady) {
               await _run(kOpenPostsTabScript, _web);
               // Stays covered unless this really is the groups screen.
               if (!await _isGroupsScreen()) {
@@ -420,6 +425,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 return;
               }
               await _run(kCleanPostsScript, _web);
+              _postsReady = true;
             }
             _reveal(const Duration(milliseconds: 1200));
             await _enforce();
@@ -640,7 +646,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       await Future<void>.delayed(const Duration(milliseconds: 300));
       if (!mounted) return;
       final uri = Uri.tryParse(await _web.currentUrl() ?? '') ?? Uri();
-      if (uri.path.isEmpty || _isHome(uri)) break;
+      if (uri.path.isEmpty ||
+          _isHome(uri) ||
+          (widget.url == kGroupsFeedUrl && uri.path == '/')) {
+        break;
+      }
     }
     _closing = false;
     if (!mounted) return;

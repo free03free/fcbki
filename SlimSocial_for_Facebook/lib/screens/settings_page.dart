@@ -404,6 +404,30 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     'تختفي عند تفعيل منع الصفحة الرئيسية',
                   ),
                 ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('links_reorder', value);
+                    });
+                  },
+                  initialValue: sp.getBool('links_reorder') ?? false,
+                  leading: const Icon(Icons.swap_vert),
+                  title: const Text('ترتيب المجموعات والصفحات'),
+                  description: const Text(
+                    'يظهر زر الترتيب في شاشة مجموعاتي، ويختفي عند الإيقاف',
+                  ),
+                ),
+                if (sp.getBool('links_reorder') ?? false)
+                  SettingsTile.navigation(
+                    onPressed: _chooseSortMethod,
+                    leading: const Icon(Icons.touch_app),
+                    title: const Text('طريقة الترتيب'),
+                    description: Text(
+                      (sp.getBool('links_reorder_hold') ?? false)
+                          ? 'ضغط مطول ثم سحب'
+                          : 'زر الترتيب',
+                    ),
+                  ),
                 if (groupsFeedEnabled)
                   SettingsTile.navigation(
                     onPressed: openGroupsFeed,
@@ -1065,6 +1089,28 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       ];
 
   bool get _collapsed => sp.getBool('settings_collapsed') ?? false;
+
+  Future<void> _chooseSortMethod(BuildContext context) async {
+    final hold = await showDialog<bool>(
+      context: context,
+      builder: (context) => SimpleDialog(
+        title: const Text('طريقة الترتيب'),
+        children: [
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('زر الترتيب ثم السحب من المقبض'),
+          ),
+          SimpleDialogOption(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('ضغط مطول على المجموعة ثم السحب'),
+          ),
+        ],
+      ),
+    );
+    if (hold == null) return;
+    await sp.setBool('links_reorder_hold', hold);
+    if (mounted) setState(() {});
+  }
 
   Future<bool> handlePermission(bool isTurningOn, Permission permission) async {
     final status = await permission.status;

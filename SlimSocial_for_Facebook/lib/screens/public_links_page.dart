@@ -45,6 +45,66 @@ class PublicLinksPage extends ConsumerStatefulWidget {
 }
 
 class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
+  /// True while the rows can be dragged into a new order.
+  bool _sorting = false;
+
+  /// Chosen in settings: hold a row and drag it, instead of the sort button.
+  bool get _holdToSort => sp.getBool('links_reorder_hold') ?? false;
+
+  /// The usual rows: a tap opens, holding one lifts it to be moved.
+  Widget _holdList() => ReorderableListView.builder(
+        padding: const EdgeInsets.only(top: 8, bottom: 88),
+        buildDefaultDragHandles: false,
+        itemCount: _customLinks.length,
+        onReorder: _move,
+        itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
+          key: ValueKey('$i ${_customLinks[i].url}'),
+          index: i,
+          child: Column(
+            children: [
+              _tile(i),
+              const Divider(height: 1, indent: 88),
+            ],
+          ),
+        ),
+      );
+
+  bool get _canSort =>
+      widget.groups &&
+      !widget.manage &&
+      (sp.getBool('links_reorder') ?? false) &&
+      _customLinks.length > 1;
+
+  Future<void> _move(int from, int to) async {
+    final links = _customLinks;
+    //the list counts the place before the row is taken out
+    if (to > from) to--;
+    links.insert(to, links.removeAt(from));
+    final saved = PrefController.saveGroupLinks(links);
+    setState(() {});
+    await saved;
+  }
+
+  Widget _sortList() => ReorderableListView.builder(
+        buildDefaultDragHandles: false,
+        itemCount: _customLinks.length,
+        onReorder: _move,
+        itemBuilder: (_, i) {
+          final link = _customLinks[i];
+          return ListTile(
+            key: ValueKey('$i ${link.url}'),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            leading: _avatar(link),
+            title: Text(link.displayName(), maxLines: 1),
+            trailing: ReorderableDragStartListener(
+              index: i,
+              child: const Icon(Icons.drag_handle),
+            ),
+          );
+        },
+      );
+
   List<NamedFbLink> get _customLinks => widget.groups
       ? PrefController.getGroupLinks()
       : PrefController.getCustomPublicLinks();
@@ -270,6 +330,12 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 child: Text(_title),
               ),
         actions: [
+          if (_canSort && !_holdToSort)
+            IconButton(
+              tooltip: _sorting ? 'تم' : 'ترتيب',
+              icon: Icon(_sorting ? Icons.check : Icons.swap_vert),
+              onPressed: () => setState(() => _sorting = !_sorting),
+            ),
           if (!widget.manage && widget.groups && groupsFeedEnabled)
             IconButton(
               tooltip: 'منشورات المجموعات',
@@ -314,6 +380,10 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 ),
               ),
             )
+          : _canSort && _holdToSort
+          ? _holdList()
+          : _sorting && _canSort
+          ? _sortList()
           : ListView.separated(
               // Room for the add button under the last row.
               padding: const EdgeInsets.only(top: 8, bottom: 88),
