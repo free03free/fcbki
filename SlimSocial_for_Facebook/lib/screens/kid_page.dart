@@ -306,7 +306,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// The playing video fills the screen. The touch layer stays above it.
   bool _full = false;
 
-  /// Full screen starts upright; the rotate button turns it sideways.
+  /// Which way the full screen video is held.
   bool _landscape = false;
 
   Future<void> _turn(bool landscape) async {
@@ -321,7 +321,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     );
   }
 
-  Future<void> _enterFull() async {
+  Future<void> _enterFull({bool landscape = false}) async {
     var shape = '';
     try {
       shape = '${await _web.runJavaScriptReturningResult(
@@ -337,7 +337,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     setState(() => _full = true);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    if (mounted && _full) await _turn(false);
+    if (mounted && _full) await _turn(landscape);
   }
 
   Future<void> _exitFull() async {
@@ -936,15 +936,27 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         backgroundColor: _full ? Colors.black : null,
         appBar: _full ? null : AppBar(
           automaticallyImplyLeading: _isLink,
-          title: const Text('Facebook'),
+          // Shrinks, rather than being cut off, when the buttons take room.
+          titleSpacing: 4,
+          title: const FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text('Facebook'),
+          ),
           actions: [
-            if (_playing)
+            if (_playing) ...[
               IconButton(
-                tooltip: 'ملء الشاشة',
+                tooltip: 'ملء الشاشة عموديًا',
                 icon: const Icon(Icons.fullscreen),
-                onPressed: _enterFull,
+                onPressed: () => _enterFull(),
               ),
-            if (_locked)
+              IconButton(
+                tooltip: 'ملء الشاشة أفقيًا',
+                icon: const Icon(Icons.screen_rotation),
+                onPressed: () => _enterFull(landscape: true),
+              ),
+            ],
+            // A saved link already has its own back arrow: not a second one.
+            if (_locked && !(_isLink && Navigator.of(context).canPop()))
               IconButton(
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _back,
@@ -955,7 +967,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 icon: const Icon(Icons.dynamic_feed),
                 onPressed: () => openGroupsFeed(context),
               ),
-            if (_isLink && widget.url != kGroupsFeedUrl && _places.length > 1)
+            if (!_playing &&
+                _isLink &&
+                widget.url != kGroupsFeedUrl &&
+                _places.length > 1)
               IconButton(
                 tooltip: 'مجموعاتي وصفحاتي',
                 icon: const Icon(Icons.swap_horiz),
@@ -973,7 +988,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 _web.loadRequest(Uri.parse(_start));
               },
             ),
-            if (!_isLink)
+            if (!_isLink && !_playing)
               IconButton(
                 tooltip: 'مجموعاتي وصفحاتي فقط',
                 icon: const Icon(Icons.shield_outlined),
