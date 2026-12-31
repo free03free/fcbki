@@ -95,6 +95,9 @@ String? placesScript() {
       // Short labels only, so a post that starts with these words stays.
       var s=a||t;
       if(!s || s.length>40) return;
+      // An anonymous post's own header is not the button for writing one.
+      if(/^(منشور مجهول|anonymous post)/i.test(s) &&
+         e.closest('div[data-tracking-duration-id],div[role="article"]')) return;
       on.forEach(function(k){
         if(words[k] && words[k].test(s))
           off(k==='composer'||k==='comment'?row(e,90):control(e,70));

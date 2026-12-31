@@ -10,6 +10,8 @@ const _page = {
   'stories': 'القصص',
   'composer': 'مربع كتابة منشور',
   'images': 'صور المنشورات',
+  'anon': 'المنشورات بهوية مجهولة',
+  'gone': 'المنشورات غير المتوفرة (هذا المحتوى غير متوفر الآن)',
   'tabs': 'شريط أقسام فيسبوك',
   'header': 'ترويسة فيسبوك: البحث والقائمة',
 };
@@ -52,7 +54,35 @@ String? controlScript() {
           e.parentElement.offsetHeight<=max) e=e.parentElement;
     e.style.setProperty('display','none','important');
   }
+  // The whole post goes, found by the author name at its top.
+  function anonymous(){
+    document.querySelectorAll('span,div,a,strong,h3,h4').forEach(function(e){
+      if(e.children.length) return;
+      var post=e.closest('div[data-tracking-duration-id],div[role="article"]');
+      if(!post || !e.offsetParent) return;
+      var t=e.textContent.replace(/[\\u064B-\\u065F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]/g,'').trim();
+      if(t.length>40 || !/^((عضو|عضوة|مشارك|مشاركة|منشور) مجهول|anonymous (member|participant|post))/i.test(t)) return;
+      // Lower down it is only text that mentions these words.
+      if(e.getBoundingClientRect().top-post.getBoundingClientRect().top>90) return;
+      if(post.hasAttribute('data-actual-height')) post.setAttribute('data-actual-height','0');
+      post.style.setProperty('display','none','important');
+    });
+  }
+  // A shared post that can no longer be seen: hidden with its author.
+  function unavailable(){
+    document.querySelectorAll('span,div,strong,h3,h4').forEach(function(e){
+      if(e.children.length) return;
+      var t=e.textContent.replace(/[\\u064B-\\u065F\\u200E\\u200F\\u061C\\u202A-\\u202E\\u2066-\\u2069]/g,'').trim();
+      if(t.length>60 || !/^(هذا المحتوى غير (متوفر|متاح)|this content isn.t available)/i.test(t)) return;
+      var post=e.closest('div[data-tracking-duration-id],div[role="article"]');
+      if(!post) return;
+      if(post.hasAttribute('data-actual-height')) post.setAttribute('data-actual-height','0');
+      post.style.setProperty('display','none','important');
+    });
+  }
   function extra(){
+    if(on.indexOf('gone')>=0) unavailable();
+    if(on.indexOf('anon')>=0) anonymous();
     document.querySelectorAll('span,div,[aria-label]').forEach(function(e){
       var a=(e.getAttribute('aria-label')||'').trim().toLowerCase();
       var t=e.children.length?'':e.textContent.trim().toLowerCase();
