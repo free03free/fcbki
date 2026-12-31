@@ -5,8 +5,10 @@ import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
@@ -204,6 +206,19 @@ window.slimKid=window.slimKid||(function(){
     }
   };
 })()''';
+
+/// Debug builds only: the tags and attributes around the finger, with no page
+/// text, to learn how Facebook builds a video that would not play.
+const _kDescribeScript = r'''
+window.slimDescribe=function(x,y){
+  var out=[location.pathname];
+  for(var n=document.elementFromPoint(x,y),i=0;n && i<8 && n!==document.body;i++,n=n.parentElement){
+    var a=Array.from(n.attributes).map(function(t){return t.name+'="'+t.value.slice(0,80)+'"';}).join(' ');
+    out.push(i+' <'+n.tagName.toLowerCase()+' '+a+'> '+n.offsetWidth+'x'+n.offsetHeight+
+      ' videos='+n.querySelectorAll('video,[data-video-url]').length);
+  }
+  return out.join('\n');
+}''';
 
 /// The live feed, scroll only: a layer above the WebView swallows every touch,
 /// so nothing on the page can be tapped.
@@ -707,6 +722,22 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     return false;
   }
 
+  Future<void> _describe(double x, double y, double width) async {
+    try {
+      final result = await (_photo ?? _web).runJavaScriptReturningResult(
+        '$_kDescribeScript;window.slimDescribe('
+        '$x*innerWidth/$width,$y*innerWidth/$width);',
+      );
+      var text = '$result';
+      // Android hands a string back in its JSON form.
+      if (text.startsWith('"')) text = jsonDecode(text) as String;
+      await Clipboard.setData(ClipboardData(text: text));
+      showToast('لم أجد فيديو: نُسخت المعلومات، الصقها في المحادثة');
+    } catch (e) {
+      debugPrint('kid page: $e');
+    }
+  }
+
   Future<void> _tap(double x, double y, double width) async {
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.toggle();');
@@ -715,7 +746,9 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     // Inside an opened grid only a video answers a tap; photos stay scroll only.
     if (_viewing) {
       if (!_noVideo && !_closing && !(_photo != null && _photoShielded)) {
-        await _playAt(x, y, width);
+        if (!await _playAt(x, y, width) && kDebugMode) {
+          await _describe(x, y, width);
+        }
       }
       return;
     }
