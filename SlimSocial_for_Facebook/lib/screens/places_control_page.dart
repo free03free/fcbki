@@ -81,7 +81,7 @@ String? placesScript() {
     });
   }
   function run(){
-    if(/^\\/(home\\.php)?\$/.test(location.pathname)) return;
+    if(!window.slimPostsTab && /^\\/(home\\.php)?\$/.test(location.pathname)) return;
     if(on.indexOf('dots')>=0) dots();
     if(on.indexOf('members')>=0) members();
     if(on.indexOf('tabs')>=0)

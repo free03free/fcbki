@@ -306,6 +306,24 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     });
   }
 
+  Future<bool> _isGroupsScreen() async {
+    for (var i = 0; i < 20 && mounted; i++) {
+      try {
+        final found =
+            await _web.runJavaScriptReturningResult(kIsGroupsScreenScript);
+        if ('$found' == 'true') {
+          // Gives the pressed tab time to draw its posts.
+          await Future<void>.delayed(const Duration(seconds: 1));
+          return true;
+        }
+      } catch (_) {
+        // The page is still changing: ask again.
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+    return false;
+  }
+
   /// Called only after the blocking scripts have been applied.
   void _reveal(Duration after) {
     _shieldTimer?.cancel();
@@ -374,6 +392,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             final path = uri.path;
             // In the viewer Facebook may show an album under a bare "/".
             if (_viewing && (path == '/' || _isViewPage(uri))) return;
+            // The posts tab moves to "/" without loading a new page.
+            if (widget.url == kGroupsFeedUrl && path == '/') return;
             if (path.isEmpty ||
                 _isHome(uri) ||
                 _isAuth(path) ||
@@ -394,6 +414,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             await _applyFilters(_web);
             if (widget.url == kGroupsFeedUrl) {
               await _run(kOpenPostsTabScript, _web);
+              // Stays covered unless this really is the groups screen.
+              if (!await _isGroupsScreen()) {
+                _notice('تعذر فتح منشورات المجموعات');
+                return;
+              }
               await _run(kCleanPostsScript, _web);
             }
             _reveal(const Duration(milliseconds: 1200));
@@ -456,7 +481,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         (path.isEmpty ||
             _isHome(uri) ||
             _isAuth(path) ||
-            (_viewing && (path == '/' || _isViewPage(uri))));
+            (_viewing && (path == '/' || _isViewPage(uri))) ||
+            (widget.url == kGroupsFeedUrl && path == '/'));
     if (allowed || _settle(uri)) return;
     _notice('أُغلقت صفحة: $path');
     setState(() {

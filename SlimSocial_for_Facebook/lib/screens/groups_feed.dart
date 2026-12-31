@@ -91,3 +91,18 @@ const kCleanPostsScript = r'''
   run();
 })();
 ''';
+
+/// True only on the groups screen, known by its own tabs. Its "posts" tab has
+/// the address "/", the same as the home feed, so the address cannot tell.
+const kIsGroupsScreenScript = r'''
+(function(){
+  var found={};
+  document.querySelectorAll('span,div').forEach(function(e){
+    if(e.children.length) return;
+    var t=e.textContent.replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').trim();
+    if(/^(مجموعاتك|your groups)$/i.test(t)) found.mine=1;
+    if(/^(استكشاف|discover)$/i.test(t)) found.discover=1;
+  });
+  return !!(found.mine && found.discover);
+})()
+''';
