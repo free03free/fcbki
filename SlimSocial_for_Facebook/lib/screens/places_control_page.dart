@@ -15,6 +15,9 @@ const _items = {
   'tabs': 'أقسام المجموعة أو الصفحة (الصور، حول، ريلز)',
   'sort': 'فرز المنشورات',
   'images': 'صور المنشورات',
+  'comment': 'مربع كتابة التعليق',
+  'dots': 'أزرار النقاط الثلاث (...)',
+  'members': 'صور الأعضاء',
 };
 
 bool _hidden(String key) => sp.getBool('gp_$key') ?? false;
@@ -28,10 +31,12 @@ String? placesScript() {
   if(window.slimPlaces) return;
   window.slimPlaces=true;
   var words={
-    composer:/^(اكتب شي|بم تفكر|بمَ تفكر|انشر تحديث|استطلاع رأي|شعور\$|صورة\$|write something|what's on your mind|create a post)/i,
+    composer:/^(اكتب شي|بم تفكر|بمَ تفكر|انشر تحديث|استطلاع رأي|منشور مجهول|شعور\$|صورة\$|write something|what's on your mind|create a post|anonymous post)/i,
+    comment:/^(اكتب تعليق|write a (public )?comment)/i,
+    tabs:/^(مقاطع الفيديو|الإعلامات|المناسبات|الصور|حول|ريلز|الملفات|المنشورات المميزة|videos|announcements|events|photos|about|reels|files)\$/i,
     react:/^(أعجبني|إعجاب|تعليق|التعليق|اكتب تعليق|مشاركة|like|comment|share)(\$|[ ,،.…])/i,
-    follow:/^(متابعة|تتابعه|إلغاء المتابعة|مراسلة|راسلنا|انضمام|الانضمام|دعوة|follow|following|message|join|invite)/i,
-    sort:/^(فرز|sort)/i
+    follow:/^(متابعة|تتابعه|إلغاء المتابعة|مراسلة|راسلنا|إرسال رسالة|انضمام|الانضمام|دعوة|حجز الآن|احجز|اتصال\$|اتصل|واتساب|تسوق الآن|عرض المتجر|follow|following|message|send message|join|invite|book now|call|whatsapp|shop now)/i,
+    sort:/^(فرز|الأكثر ملاءمة|أحدث النشاطات|sort|most relevant)/i
   };
   function off(n){n.style.setProperty('display','none','important');}
   // The whole control: its button, or the small box around the words.
@@ -44,8 +49,41 @@ String? placesScript() {
           e.parentElement.textContent.trim()===e.textContent.trim()) e=e.parentElement;
     return e;
   }
+  // A whole line, such as a comment box together with the picture beside it.
+  function row(e,max){
+    while(e.parentElement && e.parentElement!==document.body &&
+          e.parentElement.getAttribute('data-type')!=='vscroller' &&
+          e.parentElement.offsetHeight<=max) e=e.parentElement;
+    return e;
+  }
+  // "..." buttons: by their label, or a small button holding only an icon.
+  function dots(){
+    document.querySelectorAll('[role="button"],button,[aria-label]').forEach(function(e){
+      if(!e.offsetParent || e.offsetWidth>130 || e.offsetHeight>60) return;
+      if(e.querySelector('img,video')) return;
+      var a=(e.getAttribute('aria-label')||'').trim();
+      var t=e.textContent.replace(/[\\s\\u200E\\u200F]/g,'');
+      var labelled=/^(المزيد|مزيد من|خيارات|إجراءات|more\$|more options|actions)/i.test(a) && !/عرض المزيد/.test(t);
+      var icon=t && /^([\\uE000-\\uF8FF]|[\\uDB80-\\uDBFF][\\uDC00-\\uDFFF]|[.…•⋯·])+\$/.test(t);
+      if(labelled || icon) off(e);
+    });
+  }
+  // A line of several small round pictures.
+  function members(){
+    var small=Array.from(document.querySelectorAll('img,[role="img"]')).filter(function(i){
+      return i.offsetWidth>=18 && i.offsetWidth<=60 && Math.abs(i.offsetWidth-i.offsetHeight)<=4;
+    });
+    small.forEach(function(i){
+      for(var n=i.parentElement,d=0;n && n!==document.body && d<4;n=n.parentElement,d++){
+        if(n.offsetHeight>70) return;
+        if(small.filter(function(x){return n.contains(x);}).length>=4){off(n);return;}
+      }
+    });
+  }
   function run(){
     if(/^\\/(home\\.php)?\$/.test(location.pathname)) return;
+    if(on.indexOf('dots')>=0) dots();
+    if(on.indexOf('members')>=0) members();
     if(on.indexOf('tabs')>=0)
       document.querySelectorAll('[role="tablist"],[role="tab"]').forEach(off);
     if(on.indexOf('images')>=0)
@@ -58,7 +96,8 @@ String? placesScript() {
       var s=a||t;
       if(!s || s.length>40) return;
       on.forEach(function(k){
-        if(words[k] && words[k].test(s)) off(control(e,70));
+        if(words[k] && words[k].test(s))
+          off(k==='composer'||k==='comment'?row(e,90):control(e,70));
       });
     });
   }
