@@ -66,6 +66,22 @@ const kCleanPostsScript = r'''
   var react=/^(أعجبني|إعجاب|تعليق|التعليق|مشاركة|like|comment|share)($|[ ,،.])/i;
   var count=/^[0-9٠-٩.,٫]+\s*(ألف|مليون|K|M)?\s*(تعليق|تعليقا|تعليقات|مشاركة|مشاركات|comments?|shares?)$/i;
   var close=/^(إغلاق|إخفاء|المزيد$|خيارات|بحث|البحث|إنشاء|رجوع|close|hide|more$|more options|search|create|back)/i;
+  // The tall grey strip left between posts, holding nothing but an "x" or
+  // nothing at all: shrunk to a thin divider.
+  function strips(){
+    document.querySelectorAll('[data-type="vscroller"] div').forEach(function(e){
+      var h=e.offsetHeight;
+      if(h<30 || h>80 || e.offsetWidth<innerWidth*0.9) return;
+      if(!/^[×✕✖.…⋯]*$/.test(clean(e.textContent))) return;
+      if(e.querySelector('video,input,[role="progressbar"]')) return;
+      if(Array.from(e.querySelectorAll('img')).some(function(i){return i.offsetWidth>40;})) return;
+      ['height','min-height','max-height'].forEach(function(k){e.style.setProperty(k,'8px','important');});
+      e.style.setProperty('padding','0','important');
+      e.style.setProperty('overflow','hidden','important');
+      Array.from(e.children).forEach(off);
+      if(e.hasAttribute('data-actual-height')) e.setAttribute('data-actual-height','8');
+    });
+  }
   function run(){
     document.querySelectorAll('[role="button"],button,[aria-label]').forEach(function(e){
       if(!e.offsetParent) return;
@@ -83,6 +99,7 @@ const kCleanPostsScript = r'''
       if(/^(استكشاف|discover)$/i.test(t)) return row(e,70);
       if(/^(المجموعات|groups)$/i.test(t) && e.getBoundingClientRect().top<120) row(e,70);
     });
+    strips();
   }
   var timer;
   new MutationObserver(function(){
