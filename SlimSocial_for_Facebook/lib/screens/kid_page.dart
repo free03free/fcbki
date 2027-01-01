@@ -485,6 +485,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             final path = uri.path;
             // In the viewer Facebook may show an album under a bare "/".
             if (_viewing && (path == '/' || _isViewPage(uri))) return;
+            if (_ownPlayer(path)) return;
             // The posts tab moves to "/" without loading a new page.
             if (widget.url == kGroupsFeedUrl && path == '/') {
               unawaited(_guardPosts());
@@ -628,6 +629,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             _isHome(uri) ||
             _isAuth(path) ||
             (_viewing && (path == '/' || _isViewPage(uri))) ||
+            _ownPlayer(path) ||
             (widget.url == kGroupsFeedUrl && path == '/'));
     if (path == '/') unawaited(_guardPosts());
     if (allowed || _settle(uri)) return;
@@ -637,6 +639,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       _photo = null;
       _viewing = false;
       _playing = false;
+      _opened = false;
     });
     await _web.loadRequest(Uri.parse(_start));
   }
@@ -752,6 +755,26 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// The playing video came with a screen of Facebook's own, to be left after.
   bool _opened = false;
 
+  /// Facebook shows a tapped video on its /watch page. It stays closed, except
+  /// for the one video being opened or played from an opened grid.
+  bool _ownPlayer(String path) =>
+      (_opening || _opened) && RegExp(r'^/watch(/|$)').hasMatch(path);
+
+  /// Ends such a video and returns to the grid; anything left over is closed.
+  Future<void> _closeVideo() async {
+    await _exitFull();
+    await _run('window.slimVideo&&window.slimVideo.stop();');
+    await _run('window.slimVideo&&window.slimVideo.leave();');
+    if (mounted) {
+      setState(() {
+        _playing = false;
+        _opened = false;
+      });
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+    if (mounted) await _enforce();
+  }
+
   Future<void> _openVideo(double x, double y, double width) async {
     final view = _photo ?? _web;
     Future<bool> ask(String call) async =>
@@ -767,12 +790,17 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       for (var i = 0; i < 20 && mounted && _viewing; i++) {
         await Future<void>.delayed(const Duration(milliseconds: 300));
         if (await ask('adopt()')) {
-          if (mounted) {
-            setState(() {
-              _playing = true;
-              _opened = true;
-            });
-          }
+          // The player may swap its video while settling: take it again.
+          await Future<void>.delayed(const Duration(milliseconds: 1200));
+          if (!mounted || !_viewing) return;
+          await ask('adopt()');
+          if (!mounted) return;
+          setState(() {
+            _playing = true;
+            _opened = true;
+          });
+          // Full screen covers Facebook's player and its other videos.
+          await _enterFull();
           return;
         }
       }
@@ -824,6 +852,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   // Never reloads the feed: the reader returns to the same post.
   Future<void> _back() async {
     if (_opening) return;
+    if (_opened) {
+      await _closeVideo();
+      return;
+    }
     // Back leaves full screen first; the video keeps playing.
     if (_full) {
       await _exitFull();
@@ -831,8 +863,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.stop();');
-      if (_opened) await _run('window.slimVideo&&window.slimVideo.leave();');
-      _opened = false;
       if (mounted) setState(() => _playing = false);
       return;
     }
@@ -1164,7 +1194,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                     IconButton.filledTonal(
                       tooltip: 'تصغير',
                       icon: const Icon(Icons.fullscreen_exit),
-                      onPressed: _exitFull,
+                      onPressed: _opened ? _closeVideo : _exitFull,
                     ),
                   ],
                 ),
