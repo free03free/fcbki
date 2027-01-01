@@ -333,13 +333,44 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       showToast('تعذّر تكبير هذا الفيديو');
       return;
     }
-    setState(() => _full = true);
+    setState(() {
+      _full = true;
+      _paused = false;
+    });
+    // Only while in full screen: notices a pause, and the video's end.
+    _pauseTimer?.cancel();
+    _pauseTimer = Timer.periodic(
+      const Duration(milliseconds: 700),
+      (_) => _checkPaused(),
+    );
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     if (mounted && _full) await _turn(landscape);
   }
 
+  bool _paused = false;
+  Timer? _pauseTimer;
+
+  Future<void> _checkPaused() async {
+    if (!mounted || !_full || _background) return;
+    var paused = true;
+    try {
+      // With no video left the bar shows, so there is always a way out.
+      paused = '${await (_photo ?? _web).runJavaScriptReturningResult(
+            '(function(){var v=document.querySelector("video[data-ok]");'
+            'return !v||v.paused;})()',
+          )}' ==
+          'true';
+    } catch (e) {
+      debugPrint('kid page: $e');
+    }
+    if (mounted && _full && paused != _paused) {
+      setState(() => _paused = paused);
+    }
+  }
+
   Future<void> _exitFull() async {
     if (!_full) return;
+    _pauseTimer?.cancel();
     if (mounted) setState(() => _full = false);
     _restoreScreen();
     await _run('window.slimVideo&&window.slimVideo.small();');
@@ -648,6 +679,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _shieldTimer?.cancel();
+    _pauseTimer?.cancel();
     if (_full) _restoreScreen();
     super.dispose();
   }
@@ -818,6 +850,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     if (_opening) return;
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.toggle();');
+      await _checkPaused();
       return;
     }
     // Inside an opened grid only a video answers a tap; photos stay scroll only.
@@ -1178,25 +1211,35 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 ),
               ),
             ),
-            if (_full)
+            // The bar shows only while the video is paused or over. It lies over
+            // the page, so showing it does not resize anything.
+            if (_full && _paused)
               Positioned(
-                top: 12,
-                right: 12,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'تدوير',
-                      icon: const Icon(Icons.screen_rotation),
-                      onPressed: () => _turn(!_landscape),
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ColoredBox(
+                  color: Colors.black,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        IconButton(
+                          tooltip: 'رجوع',
+                          color: Colors.white,
+                          icon: const Icon(Icons.arrow_back),
+                          onPressed: _opened ? _closeVideo : _exitFull,
+                        ),
+                        IconButton(
+                          tooltip: 'تدوير',
+                          color: Colors.white,
+                          icon: const Icon(Icons.screen_rotation),
+                          onPressed: () => _turn(!_landscape),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    IconButton.filledTonal(
-                      tooltip: 'تصغير',
-                      icon: const Icon(Icons.fullscreen_exit),
-                      onPressed: _opened ? _closeVideo : _exitFull,
-                    ),
-                  ],
+                  ),
                 ),
               ),
           ],
