@@ -351,6 +351,40 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   bool _paused = false;
   Timer? _pauseTimer;
 
+  /// Back and forward ten seconds; off until turned on in settings.
+  Widget _seekBar() => Positioned(
+        bottom: 16,
+        left: 0,
+        right: 0,
+        child: SafeArea(
+          child: Row(
+            textDirection: TextDirection.ltr,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              for (final (seconds, icon, tip) in const [
+                (-10, Icons.replay_10, 'ترجيع 10 ثوانٍ'),
+                (10, Icons.forward_10, 'تقديم 10 ثوانٍ'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: IconButton.filled(
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      foregroundColor: Colors.white,
+                    ),
+                    iconSize: 34,
+                    tooltip: tip,
+                    icon: Icon(icon),
+                    onPressed: () => _run(
+                      'window.slimVideo&&window.slimVideo.seek($seconds);',
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+
   Future<void> _checkPaused() async {
     if (!mounted || !_full || _background) return;
     var paused = true;
@@ -1345,6 +1379,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 ),
               ),
             ),
+            // In full screen these come and go with the top bar.
+            if (_playing &&
+                (!_full || _paused) &&
+                (sp.getBool('video_seek') ?? false))
+              _seekBar(),
             // The bar shows only while the video is paused or over. It lies over
             // the page, so showing it does not resize anything.
             if (_full && _paused)

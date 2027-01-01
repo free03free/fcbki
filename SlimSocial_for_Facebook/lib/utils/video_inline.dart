@@ -48,6 +48,12 @@ const String kInlineVideoScript = r'''
     if(!v) return;
     if(v.paused){var p=v.play(); if(p) p.catch(function(){});} else v.pause();
   }
+  function seek(s){
+    var v=document.querySelector('video[data-ok]');
+    if(!v) return;
+    var t=Math.max(0,v.currentTime+s);
+    v.currentTime=isFinite(v.duration)?Math.min(t,v.duration):t;
+  }
   // Full screen without Facebook's player or any controls: the tapped video is
   // lifted to the top layer where it is, so the page itself does not change.
   var big=null, old='';
@@ -136,7 +142,7 @@ const String kInlineVideoScript = r'''
   }
   // Leaves whatever the click opened, and nothing if it opened nothing.
   function leave(){ if(before && screens()!==before) history.back(); before=''; }
-  window.slimVideo={open:open,adopt:adopt,leave:leave,at:at,full:full,turn:turn,small:small,toggle:toggle,stop:stop,strict:strict};
+  window.slimVideo={open:open,adopt:adopt,leave:leave,at:at,full:full,turn:turn,small:small,toggle:toggle,seek:seek,stop:stop,strict:strict};
   document.addEventListener('click',function(ev){
     // An unplayable one is left to the page itself.
     if(at(ev.clientX,ev.clientY)===true){ev.preventDefault();ev.stopImmediatePropagation();}

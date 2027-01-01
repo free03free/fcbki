@@ -1106,6 +1106,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
+                      sp.setBool('video_seek', value);
+                    });
+                  },
+                  initialValue: sp.getBool('video_seek') ?? false,
+                  title: const Text('أزرار تقديم وترجيع الفيديو'),
+                  description: const Text('في شاشة القراءة ووضع الطفل'),
+                  leading: const Icon(Icons.forward_10),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
                       sp.setBool('weak_net_shown', value);
                       // A hidden mode must not stay on unnoticed.
                       if (!value) sp.setBool('weak_net', false);
