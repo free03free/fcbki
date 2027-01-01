@@ -927,7 +927,7 @@ class _HomePageState extends ConsumerState<HomePage> {
                 color: Colors.white,
                 icon: const Icon(Icons.arrow_back),
                 isBack: true,
-                isVideo: isScontentUrl,
+                backCase: isScontentUrl ? BackCase.photos : BackCase.general,
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
             ),

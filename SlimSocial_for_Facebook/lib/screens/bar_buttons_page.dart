@@ -32,10 +32,67 @@ class _BarButtonsPageState extends State<BarButtonsPage> {
     if (mounted) setState(() {});
   }
 
+  /// Preview, shape and colour of one place.
+  Widget _section(BackCase place) {
+    final color = sp.getInt(place.colorKey);
+    return ExpansionTile(
+      key: PageStorageKey(place.name),
+      title: Text(place.label),
+      subtitle: Text(_styles[place.style]),
+      children: [
+        Container(
+          color: place == BackCase.full
+              ? Colors.black
+              : const Color(0xFF355CA8),
+          height: 64,
+          alignment: Alignment.center,
+          child: BarButton(
+            icon: const Icon(Icons.arrow_back),
+            color: Colors.white,
+            isBack: true,
+            backCase: place,
+            onPressed: () {},
+          ),
+        ),
+        for (var i = 0; i < _styles.length; i++)
+          RadioListTile<int>(
+            title: Text(_styles[i]),
+            value: i,
+            groupValue: place.style,
+            onChanged: (v) => _save(sp.setInt(place.styleKey, v!)),
+          ),
+        const ListTile(title: Text('لون الزر')),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: [
+            for (final c in _colors)
+              GestureDetector(
+                onTap: () => _save(sp.setInt(place.colorKey, c.value)),
+                child: CircleAvatar(
+                  backgroundColor: Colors.grey,
+                  radius: 22,
+                  child: CircleAvatar(
+                    backgroundColor: c,
+                    radius: 20,
+                    child: color == c.value
+                        ? const Icon(Icons.check, color: Colors.grey)
+                        : null,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        TextButton(
+          onPressed: () => _save(sp.remove(place.colorKey)),
+          child: const Text('اللون الافتراضي للشكل'),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    final style = sp.getInt(kBarStyleKey) ?? 0;
-    final color = sp.getInt(kBarColorKey);
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
@@ -54,115 +111,18 @@ class _BarButtonsPageState extends State<BarButtonsPage> {
               onChanged: (v) => _save(sp.setBool(kBackReaderKey, v)),
             ),
             const Divider(),
-            // How the back button will look.
-            Container(
-              color: const Color(0xFF355CA8),
-              height: 64,
-              alignment: Alignment.center,
-              child: BarButton(
-                icon: const Icon(Icons.arrow_back),
-                color: Colors.white,
-                isBack: true,
-                onPressed: () {},
-              ),
+            const ListTile(
+              title: Text('شكل زر الرجوع في كل حالة'),
+              subtitle: Text('اضغط على الحالة لاختيار شكلها ولونها'),
             ),
-            for (var i = 0; i < _styles.length; i++)
-              RadioListTile<int>(
-                title: Text(_styles[i]),
-                value: i,
-                groupValue: style,
-                onChanged: (v) => _save(sp.setInt(kBarStyleKey, v!)),
-              ),
+            for (final place in BackCase.values) _section(place),
             SwitchListTile(
-              title: const Text('تطبيق الشكل على باقي الأزرار'),
+              title: const Text('تطبيق الشكل العام على باقي الأزرار'),
               subtitle: const Text('تظهر دوائر بنفس اللون'),
               value: sp.getBool(kBarAllKey) ?? false,
-              onChanged: style == 0
+              onChanged: BackCase.general.style == 0
                   ? null
                   : (v) => _save(sp.setBool(kBarAllKey, v)),
-            ),
-            const ListTile(title: Text('لون الزر')),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final c in _colors)
-                    GestureDetector(
-                      onTap: () => _save(sp.setInt(kBarColorKey, c.value)),
-                      child: CircleAvatar(
-                        backgroundColor: Colors.grey,
-                        radius: 22,
-                        child: CircleAvatar(
-                          backgroundColor: c,
-                          radius: 20,
-                          child: color == c.value
-                              ? const Icon(Icons.check, color: Colors.grey)
-                              : null,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            TextButton(
-              onPressed: () => _save(sp.remove(kBarColorKey)),
-              child: const Text('اللون الافتراضي للشكل'),
-            ),
-            const Divider(),
-            const ListTile(
-              title: Text('زر الرجوع في الصور والفيديوهات'),
-              subtitle: Text('إعدادات خاصة به، لا تتأثر بما فوق'),
-            ),
-            Container(
-              color: Colors.black,
-              height: 64,
-              alignment: Alignment.center,
-              child: BarButton(
-                icon: const Icon(Icons.arrow_back),
-                color: Colors.white,
-                isBack: true,
-                isVideo: true,
-                onPressed: () {},
-              ),
-            ),
-            for (var i = 0; i < _styles.length; i++)
-              RadioListTile<int>(
-                title: Text(_styles[i]),
-                value: i,
-                groupValue: sp.getInt(kVideoBackStyleKey) ?? 0,
-                onChanged: (v) => _save(sp.setInt(kVideoBackStyleKey, v!)),
-              ),
-            const ListTile(title: Text('لون زر الصور والفيديو')),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                children: [
-                  for (final c in _colors)
-                    GestureDetector(
-                      onTap: () =>
-                          _save(sp.setInt(kVideoBackColorKey, c.value)),
-                      child: CircleAvatar(
-                        backgroundColor: Colors.grey,
-                        radius: 22,
-                        child: CircleAvatar(
-                          backgroundColor: c,
-                          radius: 20,
-                          child: sp.getInt(kVideoBackColorKey) == c.value
-                              ? const Icon(Icons.check, color: Colors.grey)
-                              : null,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            TextButton(
-              onPressed: () => _save(sp.remove(kVideoBackColorKey)),
-              child: const Text('اللون الافتراضي للشكل'),
             ),
           ],
         ),

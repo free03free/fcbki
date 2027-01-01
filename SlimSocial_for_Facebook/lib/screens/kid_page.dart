@@ -382,6 +382,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     SystemChrome.setPreferredOrientations([]);
   }
 
+  /// The back button's choice for what the top bar is over now.
+  BackCase get _barCase {
+    if (_playing || _opening) return BackCase.video;
+    if (_viewing || _photo != null) return BackCase.photos;
+    return BackCase.general;
+  }
+
   /// No swipe reaches the page while this is true.
   bool get _locked => _viewing || _playing || _opening;
 
@@ -1177,17 +1184,14 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         backgroundColor: _full ? Colors.black : null,
         appBar: _full ? null : AppBar(
           automaticallyImplyLeading: false,
-          leadingWidth:
-              (sp.getInt(_locked ? kVideoBackStyleKey : kBarStyleKey) ?? 0) > 1
-                  ? 104
-                  : null,
+          leadingWidth: _barCase.style > 1 ? 104 : null,
           leading: showBack(kBackReaderKey) &&
                   _isLink &&
                   Navigator.of(context).canPop()
               ? BarButton(
                   icon: const Icon(Icons.arrow_back),
                   isBack: true,
-                  isVideo: _locked,
+                  backCase: _barCase,
                   onPressed: () => Navigator.of(context).maybePop(),
                 )
               : null,
@@ -1217,7 +1221,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               BarButton(
                 icon: const Icon(Icons.arrow_back),
                 isBack: true,
-                isVideo: _locked,
+                backCase: _barCase,
                 onPressed: _back,
               ),
             if (!_locked && groupsFeedEnabled && widget.url != kGroupsFeedUrl)
@@ -1347,7 +1351,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                           color: Colors.white,
                           icon: const Icon(Icons.arrow_back),
                           isBack: true,
-                          isVideo: true,
+                          backCase: BackCase.full,
                           onPressed: _opened ? _closeVideo : _exitFull,
                         ),
                         BarButton(

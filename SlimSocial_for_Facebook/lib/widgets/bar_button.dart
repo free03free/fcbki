@@ -6,9 +6,21 @@ const kBarStyleKey = 'bar_btn_style';
 const kBarColorKey = 'bar_btn_color';
 const kBarAllKey = 'bar_btn_all';
 
-/// The back button of videos has its own choice, plain until changed.
-const kVideoBackStyleKey = 'video_back_style';
-const kVideoBackColorKey = 'video_back_color';
+/// Where a back button is shown. Each place keeps its own shape and colour,
+/// and all but the general one are plain until changed.
+enum BackCase {
+  general('التصفح والقراءة', kBarStyleKey, kBarColorKey),
+  photos('شبكة الصور وعرض الصور', 'photo_back_style', 'photo_back_color'),
+  video('الفيديو قبل ملء الشاشة', 'inline_back_style', 'inline_back_color'),
+  full('الفيديو بملء الشاشة', 'video_back_style', 'video_back_color');
+
+  const BackCase(this.label, this.styleKey, this.colorKey);
+  final String label;
+  final String styleKey;
+  final String colorKey;
+
+  int get style => sp.getInt(styleKey) ?? 0;
+}
 
 /// Whether each of the two screens shows a back button. Both start on.
 const kBackNormalKey = 'back_show_normal';
@@ -23,7 +35,7 @@ class BarButton extends StatelessWidget {
     this.tooltip,
     this.color,
     this.isBack = false,
-    this.isVideo = false,
+    this.backCase = BackCase.general,
     super.key,
   });
 
@@ -35,13 +47,14 @@ class BarButton extends StatelessWidget {
   final Color? color;
   final bool isBack;
 
-  /// A back button shown over or beside a video.
-  final bool isVideo;
+  /// Which choice a back button follows.
+  final BackCase backCase;
 
   @override
   Widget build(BuildContext context) {
-    final video = isBack && isVideo;
-    final style = sp.getInt(video ? kVideoBackStyleKey : kBarStyleKey) ?? 0;
+    // Other buttons always follow the general choice.
+    final place = isBack ? backCase : BackCase.general;
+    final style = place.style;
     if (style == 0 || (!isBack && !(sp.getBool(kBarAllKey) ?? false))) {
       return IconButton(
         icon: icon,
@@ -50,7 +63,7 @@ class BarButton extends StatelessWidget {
         onPressed: onPressed,
       );
     }
-    final chosen = sp.getInt(video ? kVideoBackColorKey : kBarColorKey);
+    final chosen = sp.getInt(place.colorKey);
     final fill = chosen != null
         ? Color(chosen)
         : (style == 3 ? const Color(0xFFF57C00) : Colors.white);
