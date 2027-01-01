@@ -94,7 +94,49 @@ const String kInlineVideoScript = r'''
     },true);
     document.querySelectorAll('video:not([data-ok])').forEach(function(v){v.pause();});
   }
-  window.slimVideo={at:at,full:full,turn:turn,small:small,toggle:toggle,stop:stop,strict:strict};
+  // In an opened grid a video is only a picture until Facebook is clicked.
+  // open() passes that one click on; adopt() takes the video it brings.
+  var before='';
+  function screens(){
+    return history.length+'|'+location.href+'|'+Array.from(document.querySelectorAll('[data-screen-id]'))
+      .map(function(e){return e.getAttribute('data-screen-id');}).join();
+  }
+  // Only a video carries the round play sign: a small square element in the
+  // middle of the picture. A photo has none and is never clicked.
+  function playSign(n){
+    var c=n.getBoundingClientRect();
+    return Array.from(n.parentElement.querySelectorAll('*')).some(function(e){
+      var r=e.getBoundingClientRect();
+      return e!==n && r.width>=30 && r.width<=100 && Math.abs(r.width-r.height)<=8 &&
+        Math.abs(r.left+r.width/2-c.left-c.width/2)<=20 &&
+        Math.abs(r.top+r.height/2-c.top-c.height/2)<=20;
+    });
+  }
+  function open(x,y){
+    var n=document.elementFromPoint(x,y);
+    n=n&&n.closest('[data-mcomponent="ServerImageArea"][data-action-id]');
+    if(!n || !playSign(n)) return false;
+    before=screens();
+    n.click();
+    return true;
+  }
+  function adopt(){
+    var best=null, area=0;
+    document.querySelectorAll('video').forEach(function(v){
+      var r=v.getBoundingClientRect();
+      var w=Math.min(r.right,innerWidth)-Math.max(r.left,0);
+      var h=Math.min(r.bottom,innerHeight)-Math.max(r.top,0);
+      if(w>0 && h>0 && w*h>area && (v.getAttribute('src')||v.currentSrc||v.srcObject||v.querySelector('source'))){best=v;area=w*h;}
+    });
+    if(!best) return false;
+    best.setAttribute('data-ok','1');
+    best.loop=false; best.muted=false; best.setAttribute('playsinline','');
+    var p=best.play(); if(p) p.catch(function(){});
+    return true;
+  }
+  // Leaves whatever the click opened, and nothing if it opened nothing.
+  function leave(){ if(before && screens()!==before) history.back(); before=''; }
+  window.slimVideo={open:open,adopt:adopt,leave:leave,at:at,full:full,turn:turn,small:small,toggle:toggle,stop:stop,strict:strict};
   document.addEventListener('click',function(ev){
     // An unplayable one is left to the page itself.
     if(at(ev.clientX,ev.clientY)===true){ev.preventDefault();ev.stopImmediatePropagation();}

@@ -5,10 +5,8 @@ import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
@@ -207,19 +205,6 @@ window.slimKid=window.slimKid||(function(){
   };
 })()''';
 
-/// Debug builds only: the tags and attributes around the finger, with no page
-/// text, to learn how Facebook builds a video that would not play.
-const _kDescribeScript = r'''
-window.slimDescribe=function(x,y){
-  var out=[location.pathname];
-  for(var n=document.elementFromPoint(x,y),i=0;n && i<8 && n!==document.body;i++,n=n.parentElement){
-    var a=Array.from(n.attributes).map(function(t){return t.name+'="'+t.value.slice(0,80)+'"';}).join(' ');
-    out.push(i+' <'+n.tagName.toLowerCase()+' '+a+'> '+n.offsetWidth+'x'+n.offsetHeight+
-      ' videos='+n.querySelectorAll('video,[data-video-url]').length);
-  }
-  return out.join('\n');
-}''';
-
 /// The live feed, scroll only: a layer above the WebView swallows every touch,
 /// so nothing on the page can be tapped.
 /// [url] as an address kid mode may open, or null if it is not Facebook's.
@@ -365,7 +350,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   }
 
   /// No swipe reaches the page while this is true.
-  bool get _locked => _viewing || _playing;
+  bool get _locked => _viewing || _playing || _opening;
 
   /// A photo that needs a whole new page opens here, over the untouched feed.
   WebViewController? _photo;
@@ -722,23 +707,48 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     return false;
   }
 
-  Future<void> _describe(double x, double y, double width) async {
+  /// A video being fetched by Facebook; the page stays locked meanwhile.
+  bool _opening = false;
+
+  /// The playing video came with a screen of Facebook's own, to be left after.
+  bool _opened = false;
+
+  Future<void> _openVideo(double x, double y, double width) async {
+    final view = _photo ?? _web;
+    Future<bool> ask(String call) async =>
+        '${await view.runJavaScriptReturningResult(
+          '$kInlineVideoScript;window.slimVideo.$call;',
+        )}' ==
+        'true';
+    setState(() => _opening = true);
     try {
-      final result = await (_photo ?? _web).runJavaScriptReturningResult(
-        '$_kDescribeScript;window.slimDescribe('
-        '$x*innerWidth/$width,$y*innerWidth/$width);',
-      );
-      var text = '$result';
-      // Android hands a string back in its JSON form.
-      if (text.startsWith('"')) text = jsonDecode(text) as String;
-      await Clipboard.setData(ClipboardData(text: text));
-      showToast('لم أجد فيديو: نُسخت المعلومات، الصقها في المحادثة');
+      if (!await ask(
+        'open($x*innerWidth/$width,$y*innerWidth/$width)',
+      )) return;
+      for (var i = 0; i < 20 && mounted && _viewing; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (await ask('adopt()')) {
+          if (mounted) {
+            setState(() {
+              _playing = true;
+              _opened = true;
+            });
+          }
+          return;
+        }
+      }
+      // No video came: close what the tap opened.
+      await _run('window.slimVideo.leave();', view);
+      _notice('تعذر تشغيل هذا الفيديو');
     } catch (e) {
       debugPrint('kid page: $e');
+    } finally {
+      if (mounted) setState(() => _opening = false);
     }
   }
 
   Future<void> _tap(double x, double y, double width) async {
+    if (_opening) return;
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.toggle();');
       return;
@@ -746,9 +756,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     // Inside an opened grid only a video answers a tap; photos stay scroll only.
     if (_viewing) {
       if (!_noVideo && !_closing && !(_photo != null && _photoShielded)) {
-        if (!await _playAt(x, y, width) && kDebugMode) {
-          await _describe(x, y, width);
-        }
+        if (!await _playAt(x, y, width)) await _openVideo(x, y, width);
       }
       return;
     }
@@ -776,6 +784,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   // Never reloads the feed: the reader returns to the same post.
   Future<void> _back() async {
+    if (_opening) return;
     // Back leaves full screen first; the video keeps playing.
     if (_full) {
       await _exitFull();
@@ -783,6 +792,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.stop();');
+      if (_opened) await _run('window.slimVideo&&window.slimVideo.leave();');
+      _opened = false;
       if (mounted) setState(() => _playing = false);
       return;
     }
