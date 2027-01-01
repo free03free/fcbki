@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
@@ -31,7 +32,15 @@ bool _opensInFeed(String url) {
 /// see the note on [kDefaultPublicFbLinks] — plus whatever the reader has
 /// added themselves after checking it loads without a prompt to sign in.
 class PublicLinksPage extends ConsumerStatefulWidget {
-  const PublicLinksPage({this.manage = false, this.groups = false, super.key});
+  const PublicLinksPage({
+    this.manage = false,
+    this.groups = false,
+    this.autoOpen = true,
+    super.key,
+  });
+
+  /// Whether "my groups" may go straight to the place the reader chose.
+  final bool autoOpen;
 
   /// "My groups": the same screen over its own list. Those links need the
   /// reader's Facebook sign-in.
@@ -48,6 +57,68 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   /// True while the rows can be dragged into a new order.
   bool _sorting = false;
 
+  /// The saved address "my groups" opens on; none shows the list.
+  static const _openKey = 'groups_open_url';
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.groups || widget.manage || !widget.autoOpen) return;
+    final url = sp.getString(_openKey);
+    if (url == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      for (final link in _customLinks) {
+        if (link.url == url) return _openLink(link);
+      }
+    });
+  }
+
+  Future<void> _chooseStart() async {
+    if (!await unlockSettingsIfNeeded(context) || !mounted) return;
+    final chosen = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) {
+        final current = sp.getString(_openKey) ?? '';
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.7,
+            ),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                const ListTile(title: Text('عند فتح "مجموعاتي" اذهب إلى')),
+                RadioListTile<String>(
+                  title: const Text('القائمة (بدون فتح مباشر)'),
+                  value: '',
+                  groupValue: current,
+                  onChanged: (v) => Navigator.pop(context, v),
+                ),
+                for (final link in _customLinks)
+                  RadioListTile<String>(
+                    title: Text(link.displayName()),
+                    value: link.url,
+                    groupValue: current,
+                    onChanged: (v) => Navigator.pop(context, v),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (chosen == null) return;
+    if (chosen.isEmpty) {
+      await sp.remove(_openKey);
+    } else {
+      await sp.setString(_openKey, chosen);
+    }
+    if (mounted) setState(() {});
+  }
+
   /// Chosen in settings: hold a row and drag it, instead of the sort button.
   bool get _holdToSort => sp.getBool('links_reorder_hold') ?? false;
 
@@ -60,12 +131,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
         itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
           key: ValueKey('$i ${_customLinks[i].url}'),
           index: i,
-          child: Column(
-            children: [
-              _tile(i),
-              const Divider(height: 1, indent: 88),
-            ],
-          ),
+          child: _tile(i),
         ),
       );
 
@@ -295,17 +361,40 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
 
   Widget _tile(int i) {
     final link = _customLinks[i];
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+    final colors = Theme.of(context).colorScheme;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      elevation: 1.5,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       leading: _avatar(link),
       title: Text(
         link.displayName(),
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       ),
-      subtitle: Text(_kind(link.url), maxLines: 1),
+      subtitle: Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(
+          children: [
+            Icon(
+              _kind(link.url) == 'مجموعة' ? Icons.groups : Icons.flag,
+              size: 16,
+              color: colors.primary,
+            ),
+            const SizedBox(width: 6),
+            Flexible(child: Text(_kind(link.url), maxLines: 1)),
+            if (widget.groups && sp.getString(_openKey) == link.url) ...[
+              const SizedBox(width: 10),
+              Icon(Icons.push_pin, size: 16, color: colors.primary),
+            ],
+          ],
+        ),
+      ),
       onTap: () => _openLink(link),
       trailing: !widget.manage
-          ? null
+          ? Icon(Icons.chevron_right, color: colors.outline)
           : PopupMenuButton<bool>(
               onSelected: (edit) => edit ? _editLink(i) : _removeCustomLink(i),
               itemBuilder: (_) => const [
@@ -313,6 +402,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 PopupMenuItem(value: false, child: Text('حذف')),
               ],
             ),
+      ),
     );
   }
 
@@ -328,6 +418,16 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 child: Text(_title),
               ),
         actions: [
+          if (widget.groups && _customLinks.isNotEmpty)
+            IconButton(
+              tooltip: 'فتح مباشر',
+              icon: Icon(
+                sp.getString(_openKey) == null
+                    ? Icons.push_pin_outlined
+                    : Icons.push_pin,
+              ),
+              onPressed: _chooseStart,
+            ),
           if (_canSort && !_holdToSort)
             IconButton(
               tooltip: _sorting ? 'تم' : 'ترتيب',
@@ -382,12 +482,10 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
           ? _holdList()
           : _sorting && _canSort
           ? _sortList()
-          : ListView.separated(
+          : ListView.builder(
               // Room for the add button under the last row.
               padding: const EdgeInsets.only(top: 8, bottom: 88),
               itemCount: _customLinks.length,
-              separatorBuilder: (_, __) =>
-                  const Divider(height: 1, indent: 88),
               itemBuilder: (_, i) => _tile(i),
             ),
     );

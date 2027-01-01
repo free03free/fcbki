@@ -1022,25 +1022,101 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   /// Moves to another saved place. A new screen, so nothing of the previous
   /// page (its address, an open photo, a playing video) carries over.
+  /// One row of the switch sheet; the place now open is marked.
+  Widget _placeCard(BuildContext context, NamedFbLink link) {
+    final colors = Theme.of(context).colorScheme;
+    final uri = Uri.parse(link.url).replace(scheme: 'https');
+    final current = uri == Uri.parse(_start);
+    final group = uri.path.startsWith('/groups/');
+    final icon = LinkIcons.shown ? LinkIcons.of(link.url) : null;
+    return Card(
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      elevation: current ? 0 : 1.5,
+      color: current ? colors.primaryContainer : null,
+      clipBehavior: Clip.antiAlias,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: current
+            ? BorderSide(color: colors.primary, width: 1.5)
+            : BorderSide.none,
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: CircleAvatar(
+          radius: 24,
+          backgroundColor: colors.primary,
+          foregroundImage: icon == null ? null : MemoryImage(icon),
+          child: Icon(
+            group ? Icons.groups : Icons.flag,
+            color: colors.onPrimary,
+          ),
+        ),
+        title: Text(
+          link.displayName(),
+          style: TextStyle(
+            fontSize: 16,
+            fontWeight: FontWeight.w600,
+            color: current ? colors.onPrimaryContainer : null,
+          ),
+        ),
+        subtitle: Text(group ? 'مجموعة' : 'صفحة'),
+        trailing:
+            current ? Icon(Icons.check_circle, color: colors.primary) : null,
+        onTap: () => Navigator.of(context).pop(uri.toString()),
+      ),
+    );
+  }
+
   Future<void> _switchPlace() async {
     final url = await showModalBottomSheet<String>(
       context: context,
-      builder: (context) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            for (final link in _places)
-              ListTile(
-                title: Text(link.displayName()),
-                selected: Uri.parse(link.url).replace(scheme: 'https') ==
-                    Uri.parse(_start),
-                onTap: () => Navigator.of(context).pop(
-                  Uri.parse(link.url).replace(scheme: 'https').toString(),
-                ),
-              ),
-          ],
-        ),
+      isScrollControlled: true,
+      backgroundColor: background('bg_groups'),
+      clipBehavior: Clip.antiAlias,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
       ),
+      builder: (context) {
+        final colors = Theme.of(context).colorScheme;
+        final places = _places;
+        return SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.75,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 44,
+                  height: 5,
+                  margin: const EdgeInsets.only(top: 10),
+                  decoration: BoxDecoration(
+                    color: colors.outlineVariant,
+                    borderRadius: BorderRadius.circular(3),
+                  ),
+                ),
+                const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: Text(
+                    'مجموعاتي وصفحاتي',
+                    style: TextStyle(fontSize: 19, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    padding: const EdgeInsets.only(bottom: 10),
+                    itemCount: places.length,
+                    itemBuilder: (context, i) =>
+                        _placeCard(context, places[i]),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
     if (url == null || url == _start || !mounted) return;
     await Navigator.of(context).pushReplacement(
@@ -1087,7 +1163,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             unawaited(
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute<void>(
-                  builder: (_) => const PublicLinksPage(groups: true),
+                  builder: (_) =>
+                      const PublicLinksPage(groups: true, autoOpen: false),
                 ),
                 (_) => false,
               ),
