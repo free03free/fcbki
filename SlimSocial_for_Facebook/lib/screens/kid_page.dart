@@ -945,9 +945,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       return;
     }
     // Back leaves full screen first; the video keeps playing.
+    // With the setting on, the same press also closes the video.
     if (_full) {
       await _exitFull();
-      return;
+      if (!(sp.getBool('video_back_once') ?? false)) return;
     }
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.stop();');
@@ -1406,7 +1407,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                           icon: const Icon(Icons.arrow_back),
                           isBack: true,
                           backCase: BackCase.full,
-                          onPressed: _opened ? _closeVideo : _exitFull,
+                          onPressed: _back,
                         ),
                         BarButton(
                           tooltip: 'تدوير',

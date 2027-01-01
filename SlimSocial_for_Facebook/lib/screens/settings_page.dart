@@ -1117,6 +1117,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   description: const Text('في شاشة القراءة ووضع الطفل'),
                   leading: const Icon(Icons.forward_10),
                 ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('video_back_once', value);
+                    });
+                  },
+                  initialValue: sp.getBool('video_back_once') ?? false,
+                  title: const Text('رجوع مباشر من ملء الشاشة'),
+                  description: const Text('ضغطة واحدة تغلق الفيديو وتعيدك للمنشور'),
+                  leading: const Icon(Icons.fullscreen_exit),
+                ),
                 SettingsTile.navigation(
                   leading: const Icon(Icons.upload_file),
                   title: const Text('تصدير الإعدادات'),
