@@ -96,7 +96,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
             contentPadding:
                 const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             leading: _avatar(link),
-            title: Text(link.displayName(), maxLines: 1),
+            title: Text(link.displayName()),
             trailing: ReorderableDragStartListener(
               index: i,
               child: const Icon(Icons.drag_handle),
@@ -300,8 +300,6 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
       leading: _avatar(link),
       title: Text(
         link.displayName(),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
         style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600),
       ),
       subtitle: Text(_kind(link.url), maxLines: 1),
