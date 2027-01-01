@@ -42,6 +42,18 @@ class _BarButtonsPageState extends State<BarButtonsPage> {
         appBar: AppBar(title: const Text('أزرار الشريط العلوي')),
         body: ListView(
           children: [
+            SwitchListTile(
+              title: const Text('زر الرجوع في التصفح العادي'),
+              value: showBack(kBackNormalKey),
+              onChanged: (v) => _save(sp.setBool(kBackNormalKey, v)),
+            ),
+            SwitchListTile(
+              title: const Text('زر الرجوع في شاشة القراءة'),
+              subtitle: const Text('زر رجوع الهاتف يبقى يعمل'),
+              value: showBack(kBackReaderKey),
+              onChanged: (v) => _save(sp.setBool(kBackReaderKey, v)),
+            ),
+            const Divider(),
             // How the back button will look.
             Container(
               color: const Color(0xFF355CA8),
@@ -96,6 +108,60 @@ class _BarButtonsPageState extends State<BarButtonsPage> {
             ),
             TextButton(
               onPressed: () => _save(sp.remove(kBarColorKey)),
+              child: const Text('اللون الافتراضي للشكل'),
+            ),
+            const Divider(),
+            const ListTile(
+              title: Text('زر الرجوع في الصور والفيديوهات'),
+              subtitle: Text('إعدادات خاصة به، لا تتأثر بما فوق'),
+            ),
+            Container(
+              color: Colors.black,
+              height: 64,
+              alignment: Alignment.center,
+              child: BarButton(
+                icon: const Icon(Icons.arrow_back),
+                color: Colors.white,
+                isBack: true,
+                isVideo: true,
+                onPressed: () {},
+              ),
+            ),
+            for (var i = 0; i < _styles.length; i++)
+              RadioListTile<int>(
+                title: Text(_styles[i]),
+                value: i,
+                groupValue: sp.getInt(kVideoBackStyleKey) ?? 0,
+                onChanged: (v) => _save(sp.setInt(kVideoBackStyleKey, v!)),
+              ),
+            const ListTile(title: Text('لون زر الصور والفيديو')),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Wrap(
+                spacing: 12,
+                runSpacing: 12,
+                children: [
+                  for (final c in _colors)
+                    GestureDetector(
+                      onTap: () =>
+                          _save(sp.setInt(kVideoBackColorKey, c.value)),
+                      child: CircleAvatar(
+                        backgroundColor: Colors.grey,
+                        radius: 22,
+                        child: CircleAvatar(
+                          backgroundColor: c,
+                          radius: 20,
+                          child: sp.getInt(kVideoBackColorKey) == c.value
+                              ? const Icon(Icons.check, color: Colors.grey)
+                              : null,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            TextButton(
+              onPressed: () => _save(sp.remove(kVideoBackColorKey)),
               child: const Text('اللون الافتراضي للشكل'),
             ),
           ],

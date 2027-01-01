@@ -2,6 +2,7 @@ import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
+import 'package:slimsocial_for_facebook/widgets/bar_button.dart';
 import 'package:slimsocial_for_facebook/utils/stories_block.dart';
 import 'package:slimsocial_for_facebook/screens/blocked_words_page.dart';
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
@@ -900,6 +901,36 @@ class _HomePageState extends ConsumerState<HomePage> {
             : FacebookColors.official,
         elevation: 0,
         actions: [
+          if ((sp.getBool('weak_net_shown') ?? false) && !_loginHidden)
+            BarButton(
+              tooltip: 'وضع الإنترنت الضعيف',
+              color: Colors.white,
+              icon: Icon(
+                (sp.getBool('weak_net') ?? false)
+                    ? Icons.signal_cellular_off
+                    : Icons.network_check,
+              ),
+              onPressed: () async {
+                final on = !(sp.getBool('weak_net') ?? false);
+                await sp.setBool('weak_net', on);
+                if (!mounted) return;
+                setState(() {});
+                showToast(on ? 'وضع الإنترنت الضعيف يعمل' : 'تم إيقافه');
+                await _controller.reload();
+              },
+            ),
+          // Does what the phone's back key does.
+          if (showBack(kBackNormalKey) && !_loginHidden)
+            Builder(
+              builder: (context) => BarButton(
+                tooltip: 'رجوع',
+                color: Colors.white,
+                icon: const Icon(Icons.arrow_back),
+                isBack: true,
+                isVideo: isScontentUrl,
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ),
           /*  IconButton(
             onPressed: () => _controller?.loadUrl(kMessengerUrl),
             icon: const Icon(Icons.messenger_outlined),

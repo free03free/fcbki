@@ -1036,6 +1036,11 @@ class MyCss {
   bool defaultEnabled;
 
   bool isEnabled() {
+    // Weak internet mode hides both without touching the stored choices.
+    if ((key == 'hide_images' || key == 'hide_videos') &&
+        (sp.getBool('weak_net') ?? false)) {
+      return true;
+    }
     return sp.getBool(key) ?? defaultEnabled;
   }
 

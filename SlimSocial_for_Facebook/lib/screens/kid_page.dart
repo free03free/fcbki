@@ -1100,11 +1100,17 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         backgroundColor: _full ? Colors.black : null,
         appBar: _full ? null : AppBar(
           automaticallyImplyLeading: false,
-          leadingWidth: (sp.getInt(kBarStyleKey) ?? 0) > 1 ? 104 : null,
-          leading: _isLink && Navigator.of(context).canPop()
+          leadingWidth:
+              (sp.getInt(_locked ? kVideoBackStyleKey : kBarStyleKey) ?? 0) > 1
+                  ? 104
+                  : null,
+          leading: showBack(kBackReaderKey) &&
+                  _isLink &&
+                  Navigator.of(context).canPop()
               ? BarButton(
                   icon: const Icon(Icons.arrow_back),
                   isBack: true,
+                  isVideo: _locked,
                   onPressed: () => Navigator.of(context).maybePop(),
                 )
               : null,
@@ -1128,10 +1134,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               ),
             ],
             // A saved link already has its own back arrow: not a second one.
-            if (_locked && !(_isLink && Navigator.of(context).canPop()))
+            if (showBack(kBackReaderKey) &&
+                _locked &&
+                !(_isLink && Navigator.of(context).canPop()))
               BarButton(
                 icon: const Icon(Icons.arrow_back),
                 isBack: true,
+                isVideo: _locked,
                 onPressed: _back,
               ),
             if (!_locked && groupsFeedEnabled && widget.url != kGroupsFeedUrl)
@@ -1148,6 +1157,24 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 tooltip: 'مجموعاتي وصفحاتي',
                 icon: const Icon(Icons.swap_horiz),
                 onPressed: _switchPlace,
+              ),
+            if ((sp.getBool('weak_net_shown') ?? false) && !_locked)
+              BarButton(
+                tooltip: 'وضع الإنترنت الضعيف',
+                icon: Icon(
+                  (sp.getBool('weak_net') ?? false)
+                      ? Icons.signal_cellular_off
+                      : Icons.network_check,
+                ),
+                onPressed: () async {
+                  final on = !(sp.getBool('weak_net') ?? false);
+                  await sp.setBool('weak_net', on);
+                  if (!mounted) return;
+                  setState(() {});
+                  _notice(on ? 'وضع الإنترنت الضعيف يعمل' : 'تم إيقافه');
+                  _shield();
+                  await _web.loadRequest(Uri.parse(_start));
+                },
               ),
             BarButton(
               icon: const Icon(Icons.refresh),
@@ -1235,11 +1262,15 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
+                        if (!showBack(kBackReaderKey))
+                          const SizedBox.shrink()
+                        else
                         BarButton(
                           tooltip: 'رجوع',
                           color: Colors.white,
                           icon: const Icon(Icons.arrow_back),
                           isBack: true,
+                          isVideo: true,
                           onPressed: _opened ? _closeVideo : _exitFull,
                         ),
                         BarButton(

@@ -6,6 +6,15 @@ const kBarStyleKey = 'bar_btn_style';
 const kBarColorKey = 'bar_btn_color';
 const kBarAllKey = 'bar_btn_all';
 
+/// The back button of videos has its own choice, plain until changed.
+const kVideoBackStyleKey = 'video_back_style';
+const kVideoBackColorKey = 'video_back_color';
+
+/// Whether each of the two screens shows a back button. Both start on.
+const kBackNormalKey = 'back_show_normal';
+const kBackReaderKey = 'back_show_reader';
+bool showBack(String key) => sp.getBool(key) ?? true;
+
 /// A top bar button, shaped and coloured as chosen in the settings.
 class BarButton extends StatelessWidget {
   const BarButton({
@@ -14,6 +23,7 @@ class BarButton extends StatelessWidget {
     this.tooltip,
     this.color,
     this.isBack = false,
+    this.isVideo = false,
     super.key,
   });
 
@@ -25,9 +35,13 @@ class BarButton extends StatelessWidget {
   final Color? color;
   final bool isBack;
 
+  /// A back button shown over or beside a video.
+  final bool isVideo;
+
   @override
   Widget build(BuildContext context) {
-    final style = sp.getInt(kBarStyleKey) ?? 0;
+    final video = isBack && isVideo;
+    final style = sp.getInt(video ? kVideoBackStyleKey : kBarStyleKey) ?? 0;
     if (style == 0 || (!isBack && !(sp.getBool(kBarAllKey) ?? false))) {
       return IconButton(
         icon: icon,
@@ -36,7 +50,7 @@ class BarButton extends StatelessWidget {
         onPressed: onPressed,
       );
     }
-    final chosen = sp.getInt(kBarColorKey);
+    final chosen = sp.getInt(video ? kVideoBackColorKey : kBarColorKey);
     final fill = chosen != null
         ? Color(chosen)
         : (style == 3 ? const Color(0xFFF57C00) : Colors.white);

@@ -725,6 +725,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   title: Text(CustomCss.hideReelsCss.key.tr()),
                   leading: const Icon(Icons.video_library_outlined),
                 ),
+                if (sp.getBool('weak_net_shown') ?? false)
+                  SettingsTile.switchTile(
+                    onToggle: (value) {
+                      setState(() {
+                        sp.setBool('weak_net', value);
+                      });
+                      ref.invalidate(fbWebViewProvider);
+                    },
+                    initialValue: sp.getBool('weak_net') ?? false,
+                    title: const Text('وضع الإنترنت الضعيف'),
+                    description: const Text('يخفي الصور ويوقف الفيديوهات'),
+                    leading: const Icon(Icons.network_check),
+                  ),
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
@@ -1077,6 +1090,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             'advanced': SettingsSection(
               title: Text('advanced'.tr().capitalize()),
               tiles: <SettingsTile>[
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool('weak_net_shown', value);
+                      // A hidden mode must not stay on unnoticed.
+                      if (!value) sp.setBool('weak_net', false);
+                    });
+                    ref.invalidate(fbWebViewProvider);
+                  },
+                  initialValue: sp.getBool('weak_net_shown') ?? false,
+                  title: const Text('إظهار خيار الإنترنت الضعيف'),
+                  leading: const Icon(Icons.visibility_outlined),
+                ),
                 SettingsTile.navigation(
                   leading: const Icon(Icons.person),
                   title: Text('custom_useragent'.tr()),
