@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 /// Saved groups and pages open with no way to tap anything but photos.
 const kReadOnlyKey = 'gp_readonly';
@@ -27,6 +28,7 @@ String? placesScript() {
   final on = _items.keys.where(_hidden).toList();
   if (on.isEmpty) return null;
   return '''
+$kWatchScript
 (function(on){
   if(window.slimPlaces) return;
   window.slimPlaces=true;
@@ -108,10 +110,7 @@ String? placesScript() {
       });
     });
   }
-  var timer;
-  new MutationObserver(function(){
-    if(!timer) timer=setTimeout(function(){timer=0;run();},100);
-  }).observe(document.documentElement,{childList:true,subtree:true});
+  window.slimWatch(run,300);
   run();
 })(${jsonEncode(on)});
 ''';

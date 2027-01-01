@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
+import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 const kGroupsFeedKey = 'show_groups_feed';
 
@@ -60,7 +61,7 @@ bool isGroupsFeedPath(String path) =>
 
 /// Removes what only invites a tap on the posts screen: the page's own header
 /// and tabs, like / comment / share with their counts, "..." and "x".
-const kCleanPostsScript = r'''
+const kCleanPostsScript = '$kWatchScript' r'''
 (function(){
   if(window.slimCleanPosts) return;
   window.slimCleanPosts=true;
@@ -115,10 +116,7 @@ const kCleanPostsScript = r'''
     });
     strips();
   }
-  var timer;
-  new MutationObserver(function(){
-    if(!timer) timer=setTimeout(function(){timer=0;run();},100);
-  }).observe(document.documentElement,{childList:true,subtree:true});
+  window.slimWatch(run,300);
   run();
 })();
 ''';
