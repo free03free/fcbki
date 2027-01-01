@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/widgets/exit_button.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
@@ -352,7 +353,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   bool _paused = false;
   Timer? _pauseTimer;
 
-  /// The timeline and seek buttons; off until turned on in settings.
+  /// The video timeline; off until turned on in settings.
   Widget _seekBar() {
     // Sideways, the bar turns with the video and clears the top bar.
     final side = _full && _landscape;
@@ -1027,6 +1028,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               onPressed: _toggleOnlySaved,
             ),
             IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
+            const ExitButton(),
           ],
         ),
         body: ListView(
@@ -1323,6 +1325,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               ),
             if (!_isLink)
               BarButton(icon: const Icon(Icons.lock), onPressed: _leave),
+            const ExitButton(),
           ],
         ),
         body: Stack(

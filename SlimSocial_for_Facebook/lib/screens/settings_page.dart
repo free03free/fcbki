@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/widgets/exit_button.dart';
 import 'package:slimsocial_for_facebook/screens/bar_buttons_page.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
@@ -379,6 +380,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         foregroundColor: Colors.white,
         title: Text('settings'.tr().capitalize()),
         actions: [
+          const ExitButton(),
           IconButton(
             tooltip: _collapsed ? 'فتح كل الأقسام' : 'طي الأقسام',
             icon: Icon(_collapsed ? Icons.unfold_more : Icons.unfold_less),
@@ -1110,7 +1112,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     });
                   },
                   initialValue: sp.getBool('video_seek') ?? false,
-                  title: const Text('أزرار تقديم وترجيع الفيديو'),
+                  title: const Text('شريط تقديم وترجيع الفيديو'),
                   description: const Text('في شاشة القراءة ووضع الطفل'),
                   leading: const Icon(Icons.forward_10),
                 ),

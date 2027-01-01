@@ -2,7 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-/// A draggable timeline with the time, and back and forward buttons.
+/// A draggable timeline with the time.
 class VideoSeekBar extends StatefulWidget {
   const VideoSeekBar({required this.read, required this.run, super.key});
 
@@ -114,33 +114,6 @@ class _VideoSeekBarState extends State<VideoSeekBar> {
                 ],
               ),
             ),
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final (seconds, icon, tip) in const [
-                (-10, Icons.replay_10, 'ترجيع 10 ثوانٍ'),
-                (-5, Icons.replay_5, 'ترجيع 5 ثوانٍ'),
-                (5, Icons.forward_5, 'تقديم 5 ثوانٍ'),
-                (10, Icons.forward_10, 'تقديم 10 ثوانٍ'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 8),
-                  child: IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.black54,
-                      foregroundColor: Colors.white,
-                    ),
-                    iconSize: 30,
-                    tooltip: tip,
-                    icon: Icon(icon),
-                    onPressed: () => widget.run(
-                      'window.slimVideo&&window.slimVideo.seek($seconds);',
-                    ),
-                  ),
-                ),
-            ],
-          ),
         ],
       ),
     );

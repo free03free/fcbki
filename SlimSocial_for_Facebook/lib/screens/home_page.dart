@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/widgets/exit_button.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/backgrounds_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
@@ -1064,6 +1065,7 @@ class _HomePageState extends ConsumerState<HomePage> {
               ),
             ].where((e) => !isHidden('${e.value}')).toList(),
           ),
+          const ExitButton(),
         ],
       ),
       body: WillPopScope(

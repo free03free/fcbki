@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/widgets/exit_button.dart';
 import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
@@ -490,6 +491,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
               icon: const Icon(Icons.login),
               onPressed: _signIn,
             ),
+          if (!widget.manage) const ExitButton(),
         ],
       ),
       floatingActionButton: widget.manage
