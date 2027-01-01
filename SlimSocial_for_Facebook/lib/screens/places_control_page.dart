@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 /// Saved groups and pages open with no way to tap anything but photos.
 const kReadOnlyKey = 'gp_readonly';
@@ -27,6 +28,7 @@ String? placesScript() {
   final on = _items.keys.where(_hidden).toList();
   if (on.isEmpty) return null;
   return '''
+$kWatchScript
 (function(on){
   if(window.slimPlaces) return;
   window.slimPlaces=true;
@@ -50,9 +52,15 @@ String? placesScript() {
     return e;
   }
   // A whole line, such as a comment box together with the picture beside it.
+  // Never from something already hidden, and never a whole post: once its line
+  // is hidden a box gets smaller, and each pass would take one more level.
   function row(e,max){
+    if(!e.getClientRects().length) return null;
     while(e.parentElement && e.parentElement!==document.body &&
           e.parentElement.getAttribute('data-type')!=='vscroller' &&
+          !e.parentElement.matches('[data-tracking-duration-id],[role="article"]') &&
+          // Pictures may come along with the line, other words never.
+          e.parentElement.textContent.trim()===e.textContent.trim() &&
           e.parentElement.offsetHeight<=max) e=e.parentElement;
     return e;
   }
@@ -103,15 +111,13 @@ String? placesScript() {
       if(/^(منشور مجهول|anonymous post)/i.test(s) &&
          e.closest('div[data-tracking-duration-id],div[role="article"]')) return;
       on.forEach(function(k){
-        if(words[k] && words[k].test(s))
-          off(k==='composer'||k==='comment'?row(e,90):control(e,70));
+        if(!words[k] || !words[k].test(s)) return;
+        var n=k==='composer'||k==='comment'?row(e,90):control(e,70);
+        if(n) off(n);
       });
     });
   }
-  var timer;
-  new MutationObserver(function(){
-    if(!timer) timer=setTimeout(function(){timer=0;run();},100);
-  }).observe(document.documentElement,{childList:true,subtree:true});
+  window.slimWatch(run,300);
   run();
 })(${jsonEncode(on)});
 ''';

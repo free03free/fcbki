@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
+import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 const _page = {
   'likes': 'أزرار الإعجاب',
@@ -36,6 +37,7 @@ String? controlScript() {
   final on = _page.keys.where(isHidden).toList();
   if (on.isEmpty) return null;
   return '''
+$kWatchScript
 (function(){
   if(window.slimControl) return;
   window.slimControl=true;
@@ -49,8 +51,11 @@ String? controlScript() {
   var s=document.createElement('style'); s.textContent=css; document.head.appendChild(s);
   // A row is found through one thing inside it, then hidden as a whole.
   function row(e,max){
+    // Already hidden: climbing again would take the boxes around it.
+    if(!e.getClientRects().length) return;
     while(e.parentElement && e.parentElement!==document.body &&
           e.parentElement.getAttribute('data-type')!=='vscroller' &&
+          !e.parentElement.matches('[data-tracking-duration-id],[role="article"]') &&
           e.parentElement.offsetHeight<=max) e=e.parentElement;
     e.style.setProperty('display','none','important');
   }
@@ -105,10 +110,7 @@ String? controlScript() {
       });
     });
   }
-  var t;
-  new MutationObserver(function(){
-    if(!t) t=setTimeout(function(){t=0;run();},50);
-  }).observe(document.documentElement,{childList:true,subtree:true});
+  window.slimWatch(run,300);
   run();
 })();
 ''';

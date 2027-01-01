@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:slimsocial_for_facebook/screens/control_center_page.dart';
 import 'package:slimsocial_for_facebook/utils/css.dart';
+import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 bool _noStories() =>
     CustomCss.hideStoriesCss.isEnabled() || isHidden('stories');
@@ -20,6 +21,7 @@ String? storiesBlockScript(String home) {
   final reels = _noReels();
   if (!stories && !reels) return null;
   return '''
+$kWatchScript
 (function(){
   if(window.slimStories) return;
   window.slimStories=true;
@@ -52,11 +54,7 @@ String? storiesBlockScript(String home) {
          !e.closest('[role="tablist"],[role="tab"],[role="navigation"],div[data-tracking-duration-id]')) row(e);
     });
   }
-  var timer;
-  new MutationObserver(function(){
-    if(!timer) timer=setTimeout(function(){timer=0;run();},50);
-  }).observe(document.documentElement,{childList:true,subtree:true});
-  setInterval(run,1000);
+  setInterval(window.slimWatch(run,300),3000);
   run();
 })();
 ''';
