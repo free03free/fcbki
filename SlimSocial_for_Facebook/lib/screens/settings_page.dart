@@ -1317,7 +1317,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ),
       ];
 
-  bool get _collapsed => sp.getBool('settings_collapsed') ?? false;
+  bool get _collapsed => sp.getBool('settings_collapsed') ?? true;
 
   Future<void> _chooseSortMethod(BuildContext context) async {
     final hold = await showDialog<bool>(
