@@ -385,11 +385,17 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   Widget _tile(int i, List<NamedFbLink> links) {
     final link = links[i];
     final colors = Theme.of(context).colorScheme;
+    final light = Theme.of(context).brightness == Brightness.light;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       // Flat: a shadow and clipping on every row slow the scrolling.
       elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      // White with a blue edge, so each card stands out on any background.
+      color: light ? Colors.white : null,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.primary.withOpacity(0.35), width: 1.5),
+      ),
       child: ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       leading: _avatar(link),
@@ -440,7 +446,11 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
       );
     }
     return Scaffold(
-      backgroundColor: background(widget.groups ? 'bg_groups' : 'bg_app'),
+      // The original white is replaced here by a blue grey behind the cards.
+      backgroundColor: background(widget.groups ? 'bg_groups' : 'bg_app') ??
+          (Theme.of(context).brightness == Brightness.light
+              ? const Color(0xFFDFE4EE)
+              : null),
       appBar: AppBar(
         title: widget.manage
             ? Text(_title)
