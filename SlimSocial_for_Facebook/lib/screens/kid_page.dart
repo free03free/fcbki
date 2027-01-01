@@ -384,10 +384,17 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   /// The back button's choice for what the top bar is over now.
   BackCase get _barCase {
-    if (_playing || _opening) return BackCase.video;
-    if (_viewing || _photo != null) return BackCase.photos;
+    if (_playing) return BackCase.video;
+    if (_barLocked || _photo != null) return BackCase.photos;
     return BackCase.general;
   }
+
+  /// True while a tap is still being checked for a photo.
+  bool _probing = false;
+
+  /// What the top bar follows: only a video or photo that really opened, so
+  /// an ordinary tap does not redraw its buttons.
+  bool get _barLocked => _playing || (_viewing && !_probing);
 
   /// No swipe reaches the page while this is true.
   bool get _locked => _viewing || _playing || _opening;
@@ -872,7 +879,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     // Other sites are scroll only: their buttons are unknown.
     if (_isLink && !_isFacebook(Uri.parse(_start).host)) return;
     if (!_noVideo && await _playAt(x, y, width)) return;
-    setState(() => _viewing = true);
+    // Locks the page at once; the bar waits for the answer.
+    setState(() {
+      _viewing = true;
+      _probing = true;
+    });
     await _run(_kPauseOnPlay, _web);
     var opened = false;
     try {
@@ -883,8 +894,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     } catch (e) {
       debugPrint('kid page: $e');
     }
+    if (mounted) {
+      setState(() {
+        _probing = false;
+        if (!opened) _viewing = false;
+      });
+    }
     if (!opened && mounted) {
-      setState(() => _viewing = false);
       await _run(_kAllowPlay, _web);
       _scroll('more($x,$y,$width)');
     }
@@ -1216,7 +1232,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             ],
             // A saved link already has its own back arrow: not a second one.
             if (showBack(kBackReaderKey) &&
-                _locked &&
+                _barLocked &&
                 !(_isLink && Navigator.of(context).canPop()))
               BarButton(
                 icon: const Icon(Icons.arrow_back),
@@ -1224,7 +1240,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 backCase: _barCase,
                 onPressed: _back,
               ),
-            if (!_locked && groupsFeedEnabled && widget.url != kGroupsFeedUrl)
+            if (!_barLocked && groupsFeedEnabled && widget.url != kGroupsFeedUrl)
               BarButton(
                 tooltip: 'منشورات المجموعات',
                 icon: const Icon(Icons.dynamic_feed),
@@ -1239,7 +1255,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 icon: const Icon(Icons.swap_horiz),
                 onPressed: _switchPlace,
               ),
-            if ((sp.getBool('weak_net_shown') ?? false) && !_locked)
+            if ((sp.getBool('weak_net_shown') ?? false) && !_barLocked)
               BarButton(
                 tooltip: 'وضع الإنترنت الضعيف',
                 icon: Icon(
