@@ -22,8 +22,13 @@ const _screens = {
 
 /// The colour chosen for [key], or null for the original one. The dark theme
 /// keeps its own colours: its light text would vanish on these.
-Color? background(String key) =>
-    CustomCss.darkThemeCss.isEnabled() ? null : _choices[sp.getString(key)];
+/// The stored choice for [key]. "My groups" starts as warm grey.
+String? _choice(String key) =>
+    sp.getString(key) ?? (key == 'bg_groups' ? 'رمادي دافئ' : null);
+
+Color? background(String key) => CustomCss.darkThemeCss.isEnabled()
+    ? null
+    : _choices[_choice(key)];
 
 String? _hex(String key) {
   final color = background(key);
@@ -46,17 +51,24 @@ String? backgroundScript() {
   window.slimBg=true;
   var root=document.documentElement;
   // Facebook moves between pages without loading, so the address is re-read.
+  var inside=false, path=null, late=[], timer=null;
   function pick(){
     var p=location.pathname;
+    if(p===path) return false;
+    path=p;
     var kind=/^\\/(home\\.php)?\$/.test(p)?'feed':/^\\/groups\\//.test(p)?'group':'page';
+    inside=kind!=='feed' && !!colors[kind];
     root.style.setProperty('--slim-bg',colors[kind]||'#ffffff');
+    return true;
   }
   function paint(el){
     if(el.style.getPropertyValue('background-color').indexOf('--slim-bg')>=0) return;
     var m=getComputedStyle(el).backgroundColor.match(/[\\d.]+/g);
     if(!m || (m.length>3 && +m[3]<0.9)) return;
-    // Pure white only: the grey lines between posts stay visible.
-    if(+m[0]>=250 && +m[1]>=250 && +m[2]>=250){
+    // Groups and pages also use off-white surfaces. Elsewhere pure white
+    // only. Darker grey lines between posts stay visible.
+    var low=Math.min(+m[0],+m[1],+m[2]), high=Math.max(+m[0],+m[1],+m[2]);
+    if(low>=250 || (inside && low>=238 && high-low<=10)){
       el.style.setProperty('background-color','var(--slim-bg)','important');
     }
   }
@@ -65,18 +77,28 @@ String? backgroundScript() {
     paint(n);
     n.querySelectorAll('*').forEach(paint);
   }
+  // The whole page is read only on opening and after moving to another one.
+  function sweep(){
+    paint(root);
+    all(document.body);
+    [1000,3000].forEach(function(t){setTimeout(function(){all(document.body);},t);});
+  }
   pick();
-  paint(root);
-  all(document.body);
+  sweep();
+  // Afterwards only what is new gets read: once now, and once more a second
+  // later in case its style arrives late.
   new MutationObserver(function(list){
-    pick();
+    if(pick()) sweep();
     list.forEach(function(c){
-      if(c.type==='attributes') paint(c.target); else c.addedNodes.forEach(all);
+      if(c.type==='attributes'){ paint(c.target); return; }
+      c.addedNodes.forEach(function(n){all(n); late.push(n);});
     });
+    if(!timer && late.length) timer=setTimeout(function(){
+      timer=null;
+      late.splice(0).forEach(function(n){if(n.isConnected) all(n);});
+    },1000);
   }).observe(document.body,
     {childList:true,subtree:true,attributes:true,attributeFilter:['class','style']});
-  // Styles that arrive late.
-  [1000,3000].forEach(function(t){setTimeout(function(){all(document.body);},t);});
 })(${jsonEncode(colors)});
 ''';
 }
@@ -116,7 +138,7 @@ class _BackgroundsPageState extends State<BackgroundsPage> {
                           backgroundColor: choice.value ?? Colors.white,
                         ),
                         label: Text(choice.key),
-                        selected: (sp.getString(screen.key) ?? 'الأصلية') ==
+                        selected: (_choice(screen.key) ?? 'الأصلية') ==
                             choice.key,
                         onSelected: (_) async {
                           await sp.setString(screen.key, choice.key);

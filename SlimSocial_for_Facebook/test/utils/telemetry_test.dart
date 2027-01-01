@@ -380,11 +380,11 @@ void main() {
 
   group('off means off', () {
     test('the stored choice is readable without the sp global', () async {
-      expect(await Telemetry.storedChoice(), isTrue);
-
-      await _prefs({SpKeys.telemetryEnabled: false});
-
       expect(await Telemetry.storedChoice(), isFalse);
+
+      await _prefs({SpKeys.telemetryEnabled: true});
+
+      expect(await Telemetry.storedChoice(), isTrue);
     });
 
     test('an opted-out start runs the app and starts no sdk', () async {

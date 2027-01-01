@@ -149,7 +149,7 @@ abstract final class Telemetry {
 
   /// Whether the user currently allows reporting.
   ///
-  /// Defaults to on. A build with no dsn cannot send anything either way, so
+  /// Defaults to off. A build with no dsn cannot send anything either way, so
   /// this only ever decides anything where reporting is actually possible.
   ///
   /// Preferences are loaded inside the guarded runner, so an error thrown
