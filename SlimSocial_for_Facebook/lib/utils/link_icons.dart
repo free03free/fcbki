@@ -39,9 +39,19 @@ class LinkIcons {
   static String _key(String link) =>
       'link_icon:${link.replaceFirst(RegExp('^http:'), 'https:')}';
 
+  // The same bytes are handed out again, so Flutter reuses the decoded
+  // picture instead of decoding it on every scroll.
+  static final Map<String, (String, Uint8List)> _decoded = {};
+
   static Uint8List? of(String link) {
-    final data = sp.getString(_key(link));
-    return data == null ? null : base64Decode(data);
+    final key = _key(link);
+    final data = sp.getString(key);
+    if (data == null) return null;
+    final known = _decoded[key];
+    if (known != null && known.$1 == data) return known.$2;
+    final bytes = base64Decode(data);
+    _decoded[key] = (data, bytes);
+    return bytes;
   }
 
   /// Downloads [src] and keeps it as the picture of [link].

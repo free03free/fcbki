@@ -537,6 +537,19 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
+                      sp.setBool('show_pin_button', value);
+                    });
+                  },
+                  initialValue: sp.getBool('show_pin_button') ?? true,
+                  title: const Text('رمز التثبيت في "مجموعاتي"'),
+                  description: const Text(
+                    'إخفاؤه لا يلغي صفحة البداية التي اخترتها',
+                  ),
+                  leading: const Icon(Icons.push_pin_outlined),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
                       sp.setBool(kGroupsFeedKey, value);
                     });
                   },

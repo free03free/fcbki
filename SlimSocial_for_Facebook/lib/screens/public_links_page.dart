@@ -60,19 +60,35 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   /// The saved address "my groups" opens on; none shows the list.
   static const _openKey = 'groups_open_url';
 
+  /// True while going straight to the chosen place: the list is not drawn.
+  bool _starting = false;
+
   @override
   void initState() {
     super.initState();
     if (!widget.groups || widget.manage || !widget.autoOpen) return;
     final url = sp.getString(_openKey);
     if (url == null) return;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      for (final link in _customLinks) {
-        if (link.url == url) return _openLink(link);
-      }
-    });
+    for (final link in _customLinks) {
+      if (link.url != url) continue;
+      _starting = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await _openLink(link, instant: true);
+        if (mounted) setState(() => _starting = false);
+      });
+      return;
+    }
   }
+
+  /// Without a transition the list never shows on the way to the page.
+  Route<void> _route(Widget page, {required bool instant}) => instant
+      ? PageRouteBuilder<void>(
+          pageBuilder: (_, __, ___) => page,
+          transitionDuration: Duration.zero,
+          reverseTransitionDuration: Duration.zero,
+        )
+      : MaterialPageRoute<void>(builder: (_) => page);
 
   Future<void> _chooseStart() async {
     if (!await unlockSettingsIfNeeded(context) || !mounted) return;
@@ -123,15 +139,15 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   bool get _holdToSort => sp.getBool('links_reorder_hold') ?? false;
 
   /// The usual rows: a tap opens, holding one lifts it to be moved.
-  Widget _holdList() => ReorderableListView.builder(
+  Widget _holdList(List<NamedFbLink> links) => ReorderableListView.builder(
         padding: const EdgeInsets.only(top: 8, bottom: 88),
         buildDefaultDragHandles: false,
-        itemCount: _customLinks.length,
+        itemCount: links.length,
         onReorder: _move,
         itemBuilder: (_, i) => ReorderableDelayedDragStartListener(
-          key: ValueKey('$i ${_customLinks[i].url}'),
+          key: ValueKey('$i ${links[i].url}'),
           index: i,
-          child: _tile(i),
+          child: _tile(i, links),
         ),
       );
 
@@ -191,7 +207,7 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     if (mounted) setState(() {});
   }
 
-  void _openLink(NamedFbLink link) {
+  Future<void> _openLink(NamedFbLink link, {bool instant = false}) async {
     final kid = sp.getBool(widget.groups ? 'kid_groups' : 'kid_public_links') ??
         false;
     if (!widget.manage && (kid || (readOnlyPlaces() && _opensInFeed(link.url)))) {
@@ -202,11 +218,13 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
         showToast('هذا الرابط غير متاح في وضع القراءة');
         return;
       }
-      Navigator.of(context).push(
-        MaterialPageRoute<void>(builder: (_) => KidPage(
-          url: saved.replace(scheme: 'https').toString(),
-        )),
-      ).then(_refresh);
+      await Navigator.of(context).push(
+        _route(
+          KidPage(url: saved.replace(scheme: 'https').toString()),
+          instant: instant,
+        ),
+      );
+      _refresh(null);
       return;
     }
     if (!_opensInFeed(link.url)) {
@@ -217,9 +235,10 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     //link the OS handed the app does in main.dart
     LinkIcons.pending = link.url;
     ref.read(fbWebViewProvider.notifier).updateUrl(link.url);
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (context) => const HomePage()),
-    ).then(_refresh);
+    await Navigator.of(context).push(
+      _route(const HomePage(), instant: instant),
+    );
+    _refresh(null);
   }
 
   /// Adds a link, or edits the one at [index]. Needs the settings PIN.
@@ -339,7 +358,10 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     return CircleAvatar(
       radius: 28,
       backgroundColor: _avatarColors[sum % _avatarColors.length],
-      foregroundImage: icon == null ? null : MemoryImage(icon),
+      // Decoded at the size it is shown, not at the size downloaded.
+      foregroundImage: icon == null
+          ? null
+          : ResizeImage(MemoryImage(icon), width: 168),
       child: Text(
         name.isEmpty ? '' : String.fromCharCode(name.runes.first),
         style: const TextStyle(
@@ -359,13 +381,13 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     return widget.groups ? 'صفحة' : 'فيسبوك';
   }
 
-  Widget _tile(int i) {
-    final link = _customLinks[i];
+  Widget _tile(int i, List<NamedFbLink> links) {
+    final link = links[i];
     final colors = Theme.of(context).colorScheme;
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-      elevation: 1.5,
-      clipBehavior: Clip.antiAlias,
+      // Flat: a shadow and clipping on every row slow the scrolling.
+      elevation: 0,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       child: ListTile(
       contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
@@ -408,6 +430,14 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
 
   @override
   Widget build(BuildContext context) {
+    // Read once here, not again for every row.
+    final links = _customLinks;
+    if (_starting) {
+      return Scaffold(
+        backgroundColor: background('bg_groups'),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
     return Scaffold(
       backgroundColor: background(widget.groups ? 'bg_groups' : 'bg_app'),
       appBar: AppBar(
@@ -418,7 +448,9 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
                 child: Text(_title),
               ),
         actions: [
-          if (widget.groups && _customLinks.isNotEmpty)
+          if (widget.groups &&
+              links.isNotEmpty &&
+              (sp.getBool('show_pin_button') ?? true))
             IconButton(
               tooltip: 'فتح مباشر',
               icon: Icon(
@@ -479,14 +511,14 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
               ),
             )
           : _canSort && _holdToSort
-          ? _holdList()
+          ? _holdList(links)
           : _sorting && _canSort
           ? _sortList()
           : ListView.builder(
               // Room for the add button under the last row.
               padding: const EdgeInsets.only(top: 8, bottom: 88),
-              itemCount: _customLinks.length,
-              itemBuilder: (_, i) => _tile(i),
+              itemCount: links.length,
+              itemBuilder: (_, i) => _tile(i, links),
             ),
     );
   }
