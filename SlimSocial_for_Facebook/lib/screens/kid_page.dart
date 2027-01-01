@@ -28,6 +28,7 @@ import 'package:slimsocial_for_facebook/utils/video_inline.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:slimsocial_for_facebook/utils/watch.dart';
+import 'package:slimsocial_for_facebook/widgets/bar_button.dart';
 
 /// Pauses any video the moment it starts, while a photo is open.
 const _kPauseOnPlay = r'''
@@ -1098,7 +1099,15 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         child: Scaffold(
         backgroundColor: _full ? Colors.black : null,
         appBar: _full ? null : AppBar(
-          automaticallyImplyLeading: _isLink,
+          automaticallyImplyLeading: false,
+          leadingWidth: (sp.getInt(kBarStyleKey) ?? 0) > 1 ? 104 : null,
+          leading: _isLink && Navigator.of(context).canPop()
+              ? BarButton(
+                  icon: const Icon(Icons.arrow_back),
+                  isBack: true,
+                  onPressed: () => Navigator.of(context).maybePop(),
+                )
+              : null,
           // Shrinks, rather than being cut off, when the buttons take room.
           titleSpacing: 4,
           title: const FittedBox(
@@ -1107,12 +1116,12 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
           ),
           actions: [
             if (_playing) ...[
-              IconButton(
+              BarButton(
                 tooltip: 'ملء الشاشة عموديًا',
                 icon: const Icon(Icons.fullscreen),
                 onPressed: () => _enterFull(),
               ),
-              IconButton(
+              BarButton(
                 tooltip: 'ملء الشاشة أفقيًا',
                 icon: const Icon(Icons.screen_rotation),
                 onPressed: () => _enterFull(landscape: true),
@@ -1120,12 +1129,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             ],
             // A saved link already has its own back arrow: not a second one.
             if (_locked && !(_isLink && Navigator.of(context).canPop()))
-              IconButton(
+              BarButton(
                 icon: const Icon(Icons.arrow_back),
+                isBack: true,
                 onPressed: _back,
               ),
             if (!_locked && groupsFeedEnabled && widget.url != kGroupsFeedUrl)
-              IconButton(
+              BarButton(
                 tooltip: 'منشورات المجموعات',
                 icon: const Icon(Icons.dynamic_feed),
                 onPressed: () => openGroupsFeed(context),
@@ -1134,12 +1144,12 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 _isLink &&
                 widget.url != kGroupsFeedUrl &&
                 _places.length > 1)
-              IconButton(
+              BarButton(
                 tooltip: 'مجموعاتي وصفحاتي',
                 icon: const Icon(Icons.swap_horiz),
                 onPressed: _switchPlace,
               ),
-            IconButton(
+            BarButton(
               icon: const Icon(Icons.refresh),
               onPressed: () {
                 setState(() {
@@ -1152,13 +1162,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               },
             ),
             if (!_isLink && !_playing)
-              IconButton(
+              BarButton(
                 tooltip: 'مجموعاتي وصفحاتي فقط',
                 icon: const Icon(Icons.shield_outlined),
                 onPressed: _toggleOnlySaved,
               ),
             if (!_isLink)
-              IconButton(icon: const Icon(Icons.lock), onPressed: _leave),
+              BarButton(icon: const Icon(Icons.lock), onPressed: _leave),
           ],
         ),
         body: Stack(
@@ -1225,13 +1235,14 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        IconButton(
+                        BarButton(
                           tooltip: 'رجوع',
                           color: Colors.white,
                           icon: const Icon(Icons.arrow_back),
+                          isBack: true,
                           onPressed: _opened ? _closeVideo : _exitFull,
                         ),
-                        IconButton(
+                        BarButton(
                           tooltip: 'تدوير',
                           color: Colors.white,
                           icon: const Icon(Icons.screen_rotation),

@@ -76,7 +76,7 @@ abstract final class Telemetry {
   static Future<bool> storedChoice() async {
     try {
       final prefs = await SharedPreferences.getInstance();
-      return prefs.getBool(SpKeys.telemetryEnabled) ?? true;
+      return prefs.getBool(SpKeys.telemetryEnabled) ?? false;
     }
     //deliberately everything: a preference read must not decide the app fails
     //to start, and any failure here has to fall back to not reporting
@@ -158,7 +158,7 @@ abstract final class Telemetry {
   /// someone who opted out, so those few startup errors go unreported.
   static bool get isEnabled {
     try {
-      return sp.getBool(SpKeys.telemetryEnabled) ?? true;
+      return sp.getBool(SpKeys.telemetryEnabled) ?? false;
     }
     //reading an unassigned `late` throws an Error, not an Exception
     // ignore: avoid_catching_errors

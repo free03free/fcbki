@@ -181,7 +181,7 @@ class SpKeys {
   /// the in-app custom tab. Unset or false keeps the in-app tab.
   static const String useSystemBrowser = "use_system_browser";
 
-  /// Whether crash and health reporting may send anything. Unset means on.
+  /// Whether crash and health reporting may send anything. Unset means off.
   static const String telemetryEnabled = "telemetry_enabled";
 
   /// Cold starts counted since install, from 1. Drives the rating prompt.

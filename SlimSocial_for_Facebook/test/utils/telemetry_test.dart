@@ -90,8 +90,8 @@ void main() {
   });
 
   group("the user's choice", () {
-    test('defaults to on when nothing was ever stored', () {
-      expect(Telemetry.isEnabled, isTrue);
+    test('defaults to off when nothing was ever stored', () {
+      expect(Telemetry.isEnabled, isFalse);
     });
 
     test('is read back from the shared key cluster B writes', () async {

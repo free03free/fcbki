@@ -7,6 +7,39 @@ import 'package:slimsocial_for_facebook/utils/watch.dart';
 /// Saved groups and pages open with no way to tap anything but photos.
 const kReadOnlyKey = 'gp_readonly';
 
+/// A faint "Facebook" where the comment box was, instead of a blank gap.
+const kCommentMarkKey = 'comment_mark';
+
+const _kMarkText = 'comment_mark_text';
+const _kMarkInk = 'comment_mark_ink';
+const _kMarkBack = 'comment_mark_back';
+
+const _markColors = [
+  Color(0xFF355CA8),
+  Color(0xFF000000),
+  Color(0xFF757575),
+  Color(0xFFD32F2F),
+  Color(0xFF2E7D32),
+  Color(0xFF6A1B9A),
+  Color(0xFFF57C00),
+  Color(0xFFE3F2FD),
+  Color(0xFFFFF8E1),
+  Color(0xFFFFFFFF),
+];
+
+String _markText() {
+  final text = sp.getString(_kMarkText)?.trim() ?? '';
+  return text.isEmpty ? 'Facebook' : text;
+}
+
+/// A stored colour as CSS, or [fallback] when none was chosen.
+String _css(String key, int alpha, String fallback) {
+  final value = sp.getInt(key);
+  if (value == null) return fallback;
+  final rgb = (value & 0xFFFFFF).toRadixString(16).padLeft(6, '0');
+  return '#$rgb${alpha.toRadixString(16).padLeft(2, '0')}';
+}
+
 bool readOnlyPlaces() => sp.getBool(kReadOnlyKey) ?? false;
 
 const _items = {
@@ -29,9 +62,18 @@ String? placesScript() {
   if (on.isEmpty) return null;
   return '''
 $kWatchScript
-(function(on){
+(function(on,mark,look){
   if(window.slimPlaces) return;
   window.slimPlaces=true;
+  if(mark){
+    var style=document.createElement('style');
+    style.textContent='[data-slim-mark]::after{color:'+look.ink+';background:'+look.back+'}'+
+      '[data-slim-mark]{visibility:hidden!important;position:relative!important}'+
+      '[data-slim-mark] *{visibility:hidden!important}'+
+      '[data-slim-mark]::after{content:attr(data-slim-mark);visibility:visible;position:absolute;left:0;top:0;right:0;bottom:0;'+
+      'display:flex;align-items:center;justify-content:center;font:bold 22px sans-serif;overflow:hidden;white-space:nowrap}';
+    (document.head||document.documentElement).appendChild(style);
+  }
   var words={
     composer:/^(اكتب شي|بم تفكر|بمَ تفكر|انشر تحديث|استطلاع رأي|منشور مجهول|شعور\$|صورة\$|write something|what's on your mind|create a post|anonymous post)/i,
     comment:/^(اكتب تعليق|write a (public )?comment)/i,
@@ -113,13 +155,20 @@ $kWatchScript
       on.forEach(function(k){
         if(!words[k] || !words[k].test(s)) return;
         var n=k==='composer'||k==='comment'?row(e,90):control(e,70);
-        if(n) off(n);
+        if(!n) return;
+        // The mark keeps the box's place, so it needs a box tall enough.
+        if(mark && k==='comment' && n.offsetHeight>=24) n.setAttribute('data-slim-mark',look.text);
+        else off(n);
       });
     });
   }
   window.slimWatch(run,300);
   run();
-})(${jsonEncode(on)});
+})(${jsonEncode(on)},${sp.getBool(kCommentMarkKey) ?? false},${jsonEncode({
+        'text': _markText(),
+        'ink': _css(_kMarkInk, 0x59, '#355ca838'),
+        'back': _css(_kMarkBack, 0xFF, 'transparent'),
+      })});
 ''';
 }
 
@@ -137,6 +186,41 @@ class _PlacesControlPageState extends State<PlacesControlPage> {
     }
     if (mounted) setState(() {});
   }
+
+  Future<void> _color(String key, Color? color) async {
+    if (color == null) {
+      await sp.remove(key);
+    } else {
+      await sp.setInt(key, color.value);
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// The first circle returns to the default.
+  Widget _colorRow(String title, String key) => ListTile(
+        title: Text(title),
+        subtitle: Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final c in <Color?>[null, ..._markColors])
+              GestureDetector(
+                onTap: () => _color(key, c),
+                child: CircleAvatar(
+                  radius: 18,
+                  backgroundColor: Colors.grey,
+                  child: CircleAvatar(
+                    radius: 16,
+                    backgroundColor: c ?? Colors.transparent,
+                    child: sp.getInt(key) == c?.value
+                        ? const Icon(Icons.check, color: Colors.grey)
+                        : (c == null ? const Icon(Icons.block, size: 16) : null),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -171,6 +255,30 @@ class _PlacesControlPageState extends State<PlacesControlPage> {
                 value: _hidden(item.key),
                 onChanged: (v) => _set(['gp_${item.key}'], v),
               ),
+            SwitchListTile(
+              title: const Text('علامة Facebook مكان مربع التعليق'),
+              subtitle: const Text('تعمل مع إخفاء مربع كتابة التعليق'),
+              value: sp.getBool(kCommentMarkKey) ?? false,
+              onChanged: _hidden('comment')
+                  ? (v) => _set([kCommentMarkKey], v)
+                  : null,
+            ),
+            if (_hidden('comment') && (sp.getBool(kCommentMarkKey) ?? false)) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: TextFormField(
+                  initialValue: sp.getString(_kMarkText),
+                  maxLength: 30,
+                  decoration: const InputDecoration(
+                    labelText: 'نص العلامة',
+                    hintText: 'Facebook',
+                  ),
+                  onChanged: (v) => sp.setString(_kMarkText, v),
+                ),
+              ),
+              _colorRow('لون النص', _kMarkInk),
+              _colorRow('لون الخلفية', _kMarkBack),
+            ],
           ],
         ),
       ),

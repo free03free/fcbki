@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/screens/bar_buttons_page.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
 import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 import 'package:slimsocial_for_facebook/screens/settings_order_page.dart';
@@ -767,6 +768,15 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             'style': SettingsSection(
               title: const Text('المظهر والخلفيات'),
               tiles: <SettingsTile>[
+                SettingsTile.navigation(
+                  onPressed: (context) => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (context) => const BarButtonsPage(),
+                    ),
+                  ),
+                  leading: const Icon(Icons.smart_button_outlined),
+                  title: const Text('أزرار الشريط العلوي'),
+                ),
                 SettingsTile.navigation(
                   onPressed: (context) => Navigator.of(context).push(
                     MaterialPageRoute<void>(
