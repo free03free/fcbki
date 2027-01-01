@@ -5,10 +5,8 @@ import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
-import 'dart:convert';
 
 import 'package:easy_localization/easy_localization.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
@@ -21,7 +19,6 @@ import 'package:slimsocial_for_facebook/screens/hide_list_page.dart';
 import 'package:slimsocial_for_facebook/screens/home_page.dart';
 import 'package:slimsocial_for_facebook/screens/settings_lock_page.dart';
 import 'package:slimsocial_for_facebook/utils/ad_filter.dart';
-import 'package:slimsocial_for_facebook/utils/empty_rows.dart';
 import 'package:slimsocial_for_facebook/utils/js.dart';
 import 'package:slimsocial_for_facebook/utils/suggestions_filter.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
@@ -29,11 +26,10 @@ import 'package:slimsocial_for_facebook/utils/video_block.dart';
 import 'package:slimsocial_for_facebook/utils/video_inline.dart';
 import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
-import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 /// Pauses any video the moment it starts, while a photo is open.
 const _kPauseOnPlay = r'''
-window.slimNoPlay||(window.slimNoPlay=function(e){e.target.hasAttribute('data-ok')||(e.target.pause&&e.target.pause());},
+window.slimNoPlay||(window.slimNoPlay=function(e){e.target.pause&&e.target.pause();},
 document.addEventListener('play',window.slimNoPlay,true),
 document.querySelectorAll('video').forEach(function(v){v.pause();}));''';
 
@@ -62,19 +58,6 @@ window.slimKid=window.slimKid||(function(){
     return document.scrollingElement;
   }
   function stop(){cancelAnimationFrame(raf);clearInterval(timer);}
-  // At the very end a finger would still be felt by the page, but setting the
-  // scroll position there changes nothing, so Facebook may never ask for more.
-  // Stepping back and down again tells it the end was reached once more.
-  var nudged=0, seen=0;
-  function atEnd(s){return s.scrollTop+(s===document.scrollingElement?innerHeight:s.clientHeight)>=s.scrollHeight-4;}
-  function move(s,d){
-    if(d>0 && atEnd(s)){
-      if(Date.now()-nudged<1500) return;
-      nudged=Date.now();
-      s.scrollTop-=300;
-      setTimeout(function(){s.scrollTop=s.scrollHeight;},150);
-    } else s.scrollTop+=d;
-  }
   // In an open photo any sizeable video locks the swipe; in the feed only one
   // that fills the screen does.
   function locked(){
@@ -92,31 +75,14 @@ window.slimKid=window.slimKid||(function(){
     // What the "+N" tile may open: a photo, or the post holding all of them.
     view:/^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+|(story|permalink)\.php$|groups\/[^\/]+\/(posts|permalink)\/[^\/]+|[^\/]+\/posts\/[^\/]+)/,
     stop:stop,
-    // Debug builds only: describes a list that stayed at its end without
-    // growing. Tags and sizes only, no page text.
-    stuck:function(){
-      var s=scroller();
-      if(!atEnd(s)){seen=0;return '';}
-      if(seen!==s.scrollHeight){seen=s.scrollHeight;return '';}
-      var list=document.querySelector('[data-type="vscroller"]')||document.body;
-      var out=['STUCK '+location.pathname,'top='+Math.round(s.scrollTop)+' height='+s.scrollHeight+
-        ' posts='+document.querySelectorAll('[data-tracking-duration-id]').length+
-        ' hidden='+list.querySelectorAll(':scope > [style*="display: none"]').length+
-        ' loading='+document.querySelectorAll('[role="progressbar"]').length];
-      Array.from(list.children).slice(-8).forEach(function(n){
-        out.push('<'+n.tagName.toLowerCase()+' '+Array.from(n.attributes).map(function(a){
-          return a.name+'="'+a.value.slice(0,60)+'"';}).join(' ')+'> h='+n.offsetHeight);
-      });
-      return out.join('\n');
-    },
-    drag:function(d,w,o){viewing=!!o; if(!locked()) move(scroller(),d*innerWidth/w);},
+    drag:function(d,w,o){viewing=!!o; if(!locked()) scroller().scrollTop+=d*innerWidth/w;},
     fling:function(v,w,o){
       stop(); viewing=!!o;
       var s=v*innerWidth/w, last=performance.now();
       raf=requestAnimationFrame(function step(now){
         if(locked()) return;
         var dt=Math.max(0,now-last); last=now;
-        move(scroller(),s*dt/1000);
+        scroller().scrollTop+=s*dt/1000;
         s*=Math.pow(0.998,dt);
         if(Math.abs(s)>30) raf=requestAnimationFrame(step);
       });
@@ -219,7 +185,7 @@ window.slimKid=window.slimKid||(function(){
           n.style.setProperty('display','none','important');
         });
       }
-      window.slimWatch(run,300);
+      new MutationObserver(run).observe(document.documentElement,{childList:true,subtree:true});
       run();
     },
     more:function(x,y,w){
@@ -340,21 +306,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   /// The playing video fills the screen. The touch layer stays above it.
   bool _full = false;
 
-  /// Which way the full screen video is held.
-  bool _landscape = false;
-
-  Future<void> _turn(bool landscape) async {
-    _landscape = landscape;
-    // The phone stays upright and only the video turns: resizing the page
-    // makes Facebook redraw it, which loses the video and the place.
-    await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-    await _run('window.slimVideo&&window.slimVideo.turn($landscape);');
-  }
-
-  Future<void> _enterFull({bool landscape = false}) async {
+  Future<void> _enterFull() async {
     var shape = '';
     try {
-      shape = '${await (_photo ?? _web).runJavaScriptReturningResult(
+      shape = '${await _web.runJavaScriptReturningResult(
         'window.slimVideo?window.slimVideo.full():"";',
       )}';
     } catch (e) {
@@ -367,14 +322,19 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     setState(() => _full = true);
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    if (mounted && _full) await _turn(landscape);
+    if (shape.contains('wide')) {
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
+    }
   }
 
   Future<void> _exitFull() async {
     if (!_full) return;
     if (mounted) setState(() => _full = false);
     _restoreScreen();
-    await _run('window.slimVideo&&window.slimVideo.small();');
+    await _run('window.slimVideo&&window.slimVideo.small();', _web);
   }
 
   void _restoreScreen() {
@@ -383,7 +343,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   }
 
   /// No swipe reaches the page while this is true.
-  bool get _locked => _viewing || _playing || _opening;
+  bool get _locked => _viewing || _playing;
 
   /// A photo that needs a whole new page opens here, over the untouched feed.
   WebViewController? _photo;
@@ -596,55 +556,16 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       controlScript(),
       backgroundScript(),
       placesScript(),
-      kCollapseEmptyScript,
-      '$kWatchScript$_kKidScript;window.slimKid.banner();',
+      '$_kKidScript;window.slimKid.banner();',
     ]) {
       await _run(js, view);
     }
   }
 
-  /// The app is not on screen.
-  bool _background = false;
-
-  /// Another screen lies over this one.
-  bool _covered = false;
-
-  /// What each page was last told, so it is told only of a change.
-  final _asleep = <WebViewController, bool>{};
-
-  /// A page nobody can see re-checks nothing and plays nothing.
-  void _syncSleep() {
-    void tell(WebViewController view, bool asleep) {
-      if ((_asleep[view] ?? false) == asleep) return;
-      _asleep[view] = asleep;
-      unawaited(_run(sleepScript(asleep: asleep), view));
-    }
-
-    // The feed also sleeps while a photo page lies over it.
-    final photo = _photo;
-    tell(_web, _background || _covered || photo != null);
-    if (photo != null) tell(photo, _background || _covered);
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _covered = !(ModalRoute.of(context)?.isCurrent ?? true);
-    // Nothing is loaded yet on the very first call.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_blocked) _syncSleep();
-    });
-  }
-
-  /// Sleeps when the app leaves the screen; checks once when it returns, for
-  /// changes made while it was away.
+  /// Checks once when the app returns, for changes made while it was away.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // "inactive" is only the notification shade or a system dialog.
-    if (state == AppLifecycleState.inactive) return;
-    _background = state != AppLifecycleState.resumed;
-    if (!_blocked) _syncSleep();
-    if (!_background) unawaited(_enforce());
+    if (state == AppLifecycleState.resumed) unawaited(_enforce());
   }
 
   /// Runs on events only (address change, load end, resume), never on a timer.
@@ -677,7 +598,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     _shieldTimer?.cancel();
-    _stuckTimer?.cancel();
     if (_full) _restoreScreen();
     super.dispose();
   }
@@ -734,7 +654,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       ..loadRequest(uri);
     final platform = view.platform;
     if (platform is AndroidWebViewController) {
-      platform.setMediaPlaybackRequiresUserGesture(_noVideo);
+      platform.setMediaPlaybackRequiresUserGesture(true);
     }
     setState(() {
       _photoShielded = true;
@@ -751,115 +671,39 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
   }
 
-  Timer? _stuckTimer;
-
-  /// Debug builds: when a group stops at its end, copies why for a bug report.
-  void _watchEnd() {
-    if (!kDebugMode || !_isLink || _viewing) return;
-    _stuckTimer?.cancel();
-    _stuckTimer = Timer.periodic(const Duration(seconds: 4), (timer) async {
-      if (!mounted || timer.tick > 3) return timer.cancel();
-      try {
-        var text = '${await _web.runJavaScriptReturningResult(
-          'window.slimKid?window.slimKid.stuck():"";',
-        )}';
-        // Android hands a string back in its JSON form.
-        if (text.startsWith('"')) text = jsonDecode(text) as String;
-        if (!text.startsWith('STUCK')) return;
-        timer.cancel();
-        await Clipboard.setData(ClipboardData(text: text));
-        showToast('توقف التحميل: نُسخت المعلومات، الصقها في المحادثة');
-      } catch (e) {
-        debugPrint('kid page: $e');
-      }
-    });
-  }
-
   void _scroll(String call) => _run(
         '$_kKidScript;window.slimKid.free=$_isLink;window.slimKid.$call;',
       );
 
-  /// Plays the video under the finger where it is; its tap never reaches
-  /// Facebook. True when there was a video there.
-  Future<bool> _playAt(double x, double y, double width) async {
-    try {
-      final played = await (_photo ?? _web).runJavaScriptReturningResult(
-        '$kInlineVideoScript;window.slimVideo.at('
-        '$x*innerWidth/$width,$y*innerWidth/$width);',
-      );
-      if ('$played' == 'true') {
-        _scroll('stop()');
-        if (mounted) setState(() => _playing = true);
-        return true;
-      }
-      //a player with nothing to play: say so rather than ignore the tap
-      if ('$played'.contains('nosrc')) {
-        _notice('تعذر تشغيل هذا الفيديو');
-        return true;
-      }
-    } catch (e) {
-      debugPrint('kid page: $e');
-    }
-    return false;
-  }
-
-  /// A video being fetched by Facebook; the page stays locked meanwhile.
-  bool _opening = false;
-
-  /// The playing video came with a screen of Facebook's own, to be left after.
-  bool _opened = false;
-
-  Future<void> _openVideo(double x, double y, double width) async {
-    final view = _photo ?? _web;
-    Future<bool> ask(String call) async =>
-        '${await view.runJavaScriptReturningResult(
-          '$kInlineVideoScript;window.slimVideo.$call;',
-        )}' ==
-        'true';
-    setState(() => _opening = true);
-    try {
-      if (!await ask(
-        'open($x*innerWidth/$width,$y*innerWidth/$width)',
-      )) return;
-      for (var i = 0; i < 20 && mounted && _viewing; i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 300));
-        if (await ask('adopt()')) {
-          if (mounted) {
-            setState(() {
-              _playing = true;
-              _opened = true;
-            });
-          }
-          return;
-        }
-      }
-      // No video came: close what the tap opened.
-      await _run('window.slimVideo.leave();', view);
-      _notice('تعذر تشغيل هذا الفيديو');
-    } catch (e) {
-      debugPrint('kid page: $e');
-    } finally {
-      if (mounted) setState(() => _opening = false);
-    }
-  }
-
   Future<void> _tap(double x, double y, double width) async {
-    if (_opening) return;
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.toggle();');
       return;
     }
-    // Inside an opened grid only a video answers a tap; photos stay scroll only.
-    if (_viewing) {
-      if (!_noVideo && !_closing && !(_photo != null && _photoShielded)) {
-        if (!await _playAt(x, y, width)) await _openVideo(x, y, width);
-      }
-      return;
-    }
-    if (_shielded) return;
+    if (_viewing || _shielded) return;
     // Other sites are scroll only: their buttons are unknown.
     if (_isLink && !_isFacebook(Uri.parse(_start).host)) return;
-    if (!_noVideo && await _playAt(x, y, width)) return;
+    // A video plays where it is; its tap never reaches Facebook.
+    if (!_noVideo) {
+      try {
+        final played = await _web.runJavaScriptReturningResult(
+          '$kInlineVideoScript;window.slimVideo.at('
+          '$x*innerWidth/$width,$y*innerWidth/$width);',
+        );
+        if ('$played' == 'true') {
+          _scroll('stop()');
+          if (mounted) setState(() => _playing = true);
+          return;
+        }
+        //a player with nothing to play: say so rather than ignore the tap
+        if ('$played'.contains('nosrc')) {
+          _notice('تعذر تشغيل هذا الفيديو');
+          return;
+        }
+      } catch (e) {
+        debugPrint('kid page: $e');
+      }
+    }
     setState(() => _viewing = true);
     await _run(_kPauseOnPlay, _web);
     var opened = false;
@@ -880,7 +724,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   // Never reloads the feed: the reader returns to the same post.
   Future<void> _back() async {
-    if (_opening) return;
     // Back leaves full screen first; the video keeps playing.
     if (_full) {
       await _exitFull();
@@ -888,8 +731,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     if (_playing) {
       await _run('window.slimVideo&&window.slimVideo.stop();');
-      if (_opened) await _run('window.slimVideo&&window.slimVideo.leave();');
-      _opened = false;
       if (mounted) setState(() => _playing = false);
       return;
     }
@@ -1054,15 +895,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   }
 
   @override
-  Widget build(BuildContext context) {
-    // Follows every change of the photo layer.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && !_blocked) _syncSleep();
-    });
-    return _page(context);
-  }
-
-  Widget _page(BuildContext context) => _blocked
+  Widget build(BuildContext context) => _blocked
       ? _savedOnly()
       : WillPopScope(
         onWillPop: () async {
@@ -1093,27 +926,15 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         backgroundColor: _full ? Colors.black : null,
         appBar: _full ? null : AppBar(
           automaticallyImplyLeading: _isLink,
-          // Shrinks, rather than being cut off, when the buttons take room.
-          titleSpacing: 4,
-          title: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('Facebook'),
-          ),
+          title: const Text('Facebook'),
           actions: [
-            if (_playing) ...[
+            if (_playing)
               IconButton(
-                tooltip: 'ملء الشاشة عموديًا',
+                tooltip: 'ملء الشاشة',
                 icon: const Icon(Icons.fullscreen),
-                onPressed: () => _enterFull(),
+                onPressed: _enterFull,
               ),
-              IconButton(
-                tooltip: 'ملء الشاشة أفقيًا',
-                icon: const Icon(Icons.screen_rotation),
-                onPressed: () => _enterFull(landscape: true),
-              ),
-            ],
-            // A saved link already has its own back arrow: not a second one.
-            if (_locked && !(_isLink && Navigator.of(context).canPop()))
+            if (_locked)
               IconButton(
                 icon: const Icon(Icons.arrow_back),
                 onPressed: _back,
@@ -1124,10 +945,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 icon: const Icon(Icons.dynamic_feed),
                 onPressed: () => openGroupsFeed(context),
               ),
-            if (!_playing &&
-                _isLink &&
-                widget.url != kGroupsFeedUrl &&
-                _places.length > 1)
+            if (_isLink && widget.url != kGroupsFeedUrl && _places.length > 1)
               IconButton(
                 tooltip: 'مجموعاتي وصفحاتي',
                 icon: const Icon(Icons.swap_horiz),
@@ -1145,7 +963,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 _web.loadRequest(Uri.parse(_start));
               },
             ),
-            if (!_isLink && !_playing)
+            if (!_isLink)
               IconButton(
                 tooltip: 'مجموعاتي وصفحاتي فقط',
                 icon: const Icon(Icons.shield_outlined),
@@ -1190,7 +1008,6 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                     );
                   },
                   onVerticalDragEnd: (d) {
-                    _watchEnd();
                     if (_playing) return;
                     _scroll(
                       'fling(${-(d.primaryVelocity ?? 0)},${box.maxWidth},'
@@ -1210,21 +1027,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               Positioned(
                 top: 12,
                 right: 12,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    IconButton.filledTonal(
-                      tooltip: 'تدوير',
-                      icon: const Icon(Icons.screen_rotation),
-                      onPressed: () => _turn(!_landscape),
-                    ),
-                    const SizedBox(width: 12),
-                    IconButton.filledTonal(
-                      tooltip: 'تصغير',
-                      icon: const Icon(Icons.fullscreen_exit),
-                      onPressed: _exitFull,
-                    ),
-                  ],
+                child: IconButton.filledTonal(
+                  tooltip: 'تصغير',
+                  icon: const Icon(Icons.fullscreen_exit),
+                  onPressed: _exitFull,
                 ),
               ),
           ],

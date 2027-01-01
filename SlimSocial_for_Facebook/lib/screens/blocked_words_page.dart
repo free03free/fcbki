@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
-import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 const _key = 'blocked_words';
 
@@ -37,7 +36,6 @@ bool hasBlockedWord(String text) =>
 String? blockedWordsScript(String home) {
   if (blockedWords().isEmpty) return null;
   return '''
-$kWatchScript
 (function(){
   if(window.slimWords) return;
   window.slimWords=true;
@@ -71,7 +69,11 @@ $kWatchScript
       location.replace(home);
     }
   }
-  setInterval(window.slimWatch(run,250,{childList:true,subtree:true,characterData:true}),3000);
+  var timer;
+  new MutationObserver(function(){
+    if(!timer) timer=setTimeout(function(){timer=0;run();},100);
+  }).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+  setInterval(run,1000);
   run();
 })();
 ''';

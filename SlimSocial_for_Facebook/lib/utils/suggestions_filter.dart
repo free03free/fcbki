@@ -1,10 +1,8 @@
-import 'package:slimsocial_for_facebook/utils/watch.dart';
-
 /// Hides Facebook's "suggested for you" group blocks, and keeps hiding them
 /// as more of the page loads.
 const String kHideSuggestionsKey = 'hide_suggestions';
 
-const String kHideSuggestionsScript = '$kWatchScript' r'''
+const String kHideSuggestionsScript = r'''
 (function(){
   if(window.slimNoSuggest) return;
   window.slimNoSuggest=true;
@@ -31,7 +29,11 @@ const String kHideSuggestionsScript = '$kWatchScript' r'''
       if(t.length<60 && L.indexOf(clean(t))>=0) hide(e);
     });
   }
-  window.slimWatch(run,400);
+  var timer;
+  new MutationObserver(function(){
+    if(timer) return;
+    timer=setTimeout(function(){timer=0;run();},300);
+  }).observe(document.documentElement,{childList:true,subtree:true});
   run();
 })();
 ''';

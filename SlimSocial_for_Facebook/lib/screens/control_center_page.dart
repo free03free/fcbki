@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
-import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 const _page = {
   'likes': 'أزرار الإعجاب',
@@ -37,7 +36,6 @@ String? controlScript() {
   final on = _page.keys.where(isHidden).toList();
   if (on.isEmpty) return null;
   return '''
-$kWatchScript
 (function(){
   if(window.slimControl) return;
   window.slimControl=true;
@@ -107,7 +105,10 @@ $kWatchScript
       });
     });
   }
-  window.slimWatch(run,300);
+  var t;
+  new MutationObserver(function(){
+    if(!t) t=setTimeout(function(){t=0;run();},50);
+  }).observe(document.documentElement,{childList:true,subtree:true});
   run();
 })();
 ''';

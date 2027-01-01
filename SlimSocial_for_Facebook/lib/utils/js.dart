@@ -620,7 +620,7 @@ class CustomJs {
 
     update();
     window.addEventListener('popstate', update);
-    setInterval(function () { if (!document.hidden) update(); }, 500);
+    setInterval(update, 500);
   } catch (e) {}
 })();
 ''';

@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:slimsocial_for_facebook/main.dart';
-import 'package:slimsocial_for_facebook/utils/watch.dart';
 
 const kHideListKey = 'hide_list';
 
@@ -16,7 +15,6 @@ String? hideListScript() {
   final items = hideList();
   if (items.isEmpty) return null;
   return '''
-$kWatchScript
 (function(){
   if(window.slimHideList) return;
   window.slimHideList=true;
@@ -50,7 +48,10 @@ $kWatchScript
       });
     });
   }
-  window.slimWatch(run,300);
+  var timer;
+  new MutationObserver(function(){
+    if(!timer) timer=setTimeout(function(){timer=0;run();},50);
+  }).observe(document.documentElement,{childList:true,subtree:true});
   run();
 })();
 ''';
