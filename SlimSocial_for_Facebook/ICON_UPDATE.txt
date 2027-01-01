@@ -1,5 +1,0 @@
-Launcher icon update
-====================
-The app launcher icon has been replaced with the supplied blue brush-ring Facebook-style "f" design.
-Updated Flutter launcher source assets, Android legacy/adaptive launcher resources, and iOS AppIcon assets.
-No Dart application logic or package identifiers were changed.

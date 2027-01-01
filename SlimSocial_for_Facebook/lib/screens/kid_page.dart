@@ -6,7 +6,7 @@ import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
 
-import 'package:easy_localization/easy_localization.dart';
+import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:slimsocial_for_facebook/consts.dart';
@@ -29,6 +29,7 @@ import 'package:webview_flutter_android/webview_flutter_android.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 import 'package:slimsocial_for_facebook/utils/watch.dart';
 import 'package:slimsocial_for_facebook/widgets/bar_button.dart';
+import 'package:slimsocial_for_facebook/widgets/video_seek_bar.dart';
 
 /// Pauses any video the moment it starts, while a photo is open.
 const _kPauseOnPlay = r'''
@@ -313,7 +314,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   bool _landscape = false;
 
   Future<void> _turn(bool landscape) async {
-    _landscape = landscape;
+    setState(() => _landscape = landscape);
     // The phone stays upright and only the video turns: resizing the page
     // makes Facebook redraw it, which loses the video and the place.
     await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -351,39 +352,34 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   bool _paused = false;
   Timer? _pauseTimer;
 
-  /// Back and forward ten seconds; off until turned on in settings.
-  Widget _seekBar() => Positioned(
-        bottom: 16,
-        left: 0,
-        right: 0,
-        child: SafeArea(
-          child: Row(
-            textDirection: TextDirection.ltr,
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              for (final (seconds, icon, tip) in const [
-                (-10, Icons.replay_10, 'ترجيع 10 ثوانٍ'),
-                (10, Icons.forward_10, 'تقديم 10 ثوانٍ'),
-              ])
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: IconButton.filled(
-                    style: IconButton.styleFrom(
-                      backgroundColor: Colors.black54,
-                      foregroundColor: Colors.white,
-                    ),
-                    iconSize: 34,
-                    tooltip: tip,
-                    icon: Icon(icon),
-                    onPressed: () => _run(
-                      'window.slimVideo&&window.slimVideo.seek($seconds);',
-                    ),
-                  ),
-                ),
-            ],
-          ),
+  /// The timeline and seek buttons; off until turned on in settings.
+  Widget _seekBar() {
+    // Sideways, the bar turns with the video and clears the top bar.
+    final side = _full && _landscape;
+    return Positioned(
+      left: 0,
+      right: side ? null : 0,
+      top: side ? 72 : null,
+      bottom: side ? 0 : 16,
+      child: SafeArea(
+        child: RotatedBox(
+          quarterTurns: side ? 1 : 0,
+          child: VideoSeekBar(read: _videoPosition, run: _run),
         ),
-      );
+      ),
+    );
+  }
+
+  Future<String> _videoPosition() async {
+    try {
+      return '${await (_photo ?? _web).runJavaScriptReturningResult(
+        'window.slimVideo&&window.slimVideo.pos?window.slimVideo.pos():"";',
+      )}';
+    } catch (e) {
+      debugPrint('kid page: $e');
+      return '';
+    }
+  }
 
   Future<void> _checkPaused() async {
     if (!mounted || !_full || _background) return;
