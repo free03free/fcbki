@@ -1,3 +1,4 @@
+import 'package:slimsocial_for_facebook/utils/settings_backup.dart';
 import 'package:slimsocial_for_facebook/widgets/exit_button.dart';
 import 'package:slimsocial_for_facebook/screens/bar_buttons_page.dart';
 import 'package:slimsocial_for_facebook/screens/places_control_page.dart';
@@ -1115,6 +1116,18 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   title: const Text('شريط تقديم وترجيع الفيديو'),
                   description: const Text('في شاشة القراءة ووضع الطفل'),
                   leading: const Icon(Icons.forward_10),
+                ),
+                SettingsTile.navigation(
+                  leading: const Icon(Icons.upload_file),
+                  title: const Text('تصدير الإعدادات'),
+                  description: const Text('حفظ إعداداتك في ملف'),
+                  onPressed: (context) => exportSettings(),
+                ),
+                SettingsTile.navigation(
+                  leading: const Icon(Icons.settings_backup_restore),
+                  title: const Text('استيراد الإعدادات'),
+                  description: const Text('استعادة الإعدادات من ملف'),
+                  onPressed: importSettings,
                 ),
                 SettingsTile.switchTile(
                   onToggle: (value) {
