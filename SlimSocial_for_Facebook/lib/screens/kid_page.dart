@@ -998,6 +998,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   bool get _blocked =>
       _onlySaved &&
+      !(widget.url == kGroupsFeedUrl && groupsOpenAsPosts) &&
       !_places.any(
         (l) => Uri.parse(l.url).replace(scheme: 'https') == Uri.parse(_start),
       );

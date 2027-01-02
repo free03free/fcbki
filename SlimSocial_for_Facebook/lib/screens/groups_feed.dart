@@ -8,21 +8,36 @@ const kGroupsFeedKey = 'show_groups_feed';
 /// Facebook's own posts of all the groups the account has joined.
 const kGroupsFeedUrl = 'https://m.facebook.com/groups/feed/';
 
-/// Off until turned on in settings. It also stays hidden while only the saved
-/// groups and pages are allowed, as this feed shows every joined group.
+/// "My groups" opens straight on the posts instead of the saved list.
+const kGroupsAsPostsKey = 'groups_as_posts';
+
+bool get groupsOpenAsPosts => sp.getBool(kGroupsAsPostsKey) ?? false;
+
+/// Off until turned on in settings. While only the saved groups and pages are
+/// allowed it stays hidden, as this feed shows every joined group, unless the
+/// reader made the posts their "my groups" screen: that is the one exception.
 bool get groupsFeedEnabled =>
-    (sp.getBool(kGroupsFeedKey) ?? false) &&
-    !(sp.getBool('kid_only_saved') ?? false);
+    groupsOpenAsPosts ||
+    ((sp.getBool(kGroupsFeedKey) ?? false) &&
+        !(sp.getBool('kid_only_saved') ?? false));
 
 /// Opens it in the scroll-only screen: no like or comment can be tapped, and
 /// the hiding filters still apply.
-Future<void> openGroupsFeed(BuildContext context) =>
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: 'kid'),
-        builder: (_) => const KidPage(url: kGroupsFeedUrl),
-      ),
-    );
+Future<void> openGroupsFeed(BuildContext context, {bool instant = false}) {
+  const settings = RouteSettings(name: 'kid');
+  const page = KidPage(url: kGroupsFeedUrl);
+  return Navigator.of(context).push(
+    instant
+        //without a transition the list never shows on the way to the posts
+        ? PageRouteBuilder<void>(
+            settings: settings,
+            pageBuilder: (_, __, ___) => page,
+            transitionDuration: Duration.zero,
+            reverseTransitionDuration: Duration.zero,
+          )
+        : MaterialPageRoute<void>(settings: settings, builder: (_) => page),
+  );
+}
 
 /// The page opens on "your groups", so its "posts" tab is pressed for the
 /// reader. Tries for a few seconds, as the tabs are drawn late.

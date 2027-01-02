@@ -540,6 +540,21 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
+                      sp.setBool(kGroupsAsPostsKey, value);
+                    });
+                  },
+                  initialValue: groupsOpenAsPosts,
+                  leading: const Icon(Icons.view_stream_outlined),
+                  title: const Text('واجهة مجموعاتي هي صفحة المنشورات'),
+                  description: const Text(
+                    'تفتح مجموعاتي على المنشورات مباشرة، '
+                    'وزر الرجوع يعرض قائمة المجموعات. '
+                    'تعمل حتى مع منع الصفحة الرئيسية',
+                  ),
+                ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
                       sp.setBool('show_pin_button', value);
                     });
                   },

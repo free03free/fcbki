@@ -68,6 +68,16 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
   void initState() {
     super.initState();
     if (!widget.groups || widget.manage || !widget.autoOpen) return;
+    //comes before the pinned link; "back" there returns to the list
+    if (groupsOpenAsPosts) {
+      _starting = true;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await openGroupsFeed(context, instant: true);
+        if (mounted) setState(() => _starting = false);
+      });
+      return;
+    }
     final url = sp.getString(_openKey);
     if (url == null) return;
     for (final link in _customLinks) {
