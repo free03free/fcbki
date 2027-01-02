@@ -6,6 +6,7 @@ import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
+import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
 import 'package:flutter/material.dart';
@@ -31,6 +32,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import 'package:slimsocial_for_facebook/utils/watch.dart';
 import 'package:slimsocial_for_facebook/widgets/bar_button.dart';
 import 'package:slimsocial_for_facebook/widgets/video_seek_bar.dart';
+import 'package:slimsocial_for_facebook/widgets/settings_gesture.dart';
 
 /// Pauses any video the moment it starts, while a photo is open.
 const _kPauseOnPlay = r'''
@@ -228,7 +230,10 @@ Uri? kidSafeUri(Uri url) {
 }
 
 class KidPage extends StatefulWidget {
-  const KidPage({this.url, super.key});
+  const KidPage({this.url, this.fromPosts = false, super.key});
+
+  /// Opened from the posts screen, which stays underneath: "back" returns to it.
+  final bool fromPosts;
 
   /// A public link to show instead of the feed. Null for the normal kid feed.
   final String? url;
@@ -446,6 +451,67 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   bool _shielded = true;
   Timer? _shieldTimer;
 
+  /// The posts as the "my groups" screen: nothing leads away from them.
+  bool get _strict => widget.url == kGroupsFeedUrl && groupsOpenAsPosts;
+
+  Timer? _retry;
+  var _retries = 0;
+
+  /// Watches the posts screen for a "loading" that never ends.
+  Timer? _stallWatch;
+  var _stallReloads = 0;
+
+  Future<void> _checkStall() async {
+    if (!_postsReady || _background || _covered || _viewing || _playing) return;
+    try {
+      final looks = double.tryParse(
+            '${await _web.runJavaScriptReturningResult(kStallScript)}',
+          ) ??
+          0;
+      if (looks == 0) _stallReloads = 0;
+      //35 seconds of it; twice at most, so a lasting fault does not loop
+      if (looks < 7 || _stallReloads >= 2) return;
+      //offline, the posts already shown are better than an empty page
+      await InternetAddress.lookup('www.facebook.com')
+          .timeout(const Duration(seconds: 5));
+    } catch (e) {
+      debugPrint('kid page: $e');
+      return;
+    }
+    if (!mounted || _background || _covered) return;
+    _stallReloads++;
+    showToast('توقف تحميل المنشورات، تتم إعادة التحميل');
+    await _restartPosts();
+  }
+
+  /// Goes back to the start of the posts, covered until they are really there.
+  Future<void> _restartPosts() async {
+    _retry?.cancel();
+    _retry = null;
+    await _exitFull();
+    if (!mounted) return;
+    setState(() {
+      _photo = null;
+      _viewing = false;
+      _playing = false;
+      _opened = false;
+    });
+    _postsReady = false;
+    _shield();
+    await _web.loadRequest(Uri.parse(_start));
+  }
+
+  /// After a failed load: again, waiting longer each time, a minute at most.
+  void _retryPosts() {
+    if (!_strict || !mounted || (_retry?.isActive ?? false)) return;
+    final wait = _retries < 5 ? 3 << _retries : 60;
+    _retries++;
+    _retry = Timer(Duration(seconds: wait > 60 ? 60 : wait), () {
+      //off screen nothing is loaded; coming back tries at once
+      if (mounted && !_background && !_covered) unawaited(_restartPosts());
+    });
+  }
+
   /// The page took too long: it stays covered until a refresh succeeds.
   bool _slow = false;
 
@@ -453,6 +519,7 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     _shieldTimer?.cancel();
     _shieldTimer = Timer(const Duration(seconds: 20), () {
       if (mounted) setState(() => _slow = true);
+      _retryPosts();
     });
     setState(() {
       _shielded = true;
@@ -520,8 +587,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     // Covers the first load too, so a stalled one shows the notice.
     _shieldTimer = Timer(const Duration(seconds: 20), () {
       if (mounted) setState(() => _slow = true);
+      _retryPosts();
     });
     WidgetsBinding.instance.addObserver(this);
+    if (widget.url == kGroupsFeedUrl) {
+      _stallWatch =
+          Timer.periodic(const Duration(seconds: 5), (_) => _checkStall());
+    }
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setUserAgent(PrefController.getUserAgent())
@@ -563,6 +635,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             if (mounted) _shield();
             _blockVideos(_web);
           },
+          onWebResourceError: (error) {
+            if (!_strict || !(error.isForMainFrame ?? false)) return;
+            //the browser's own error page stays hidden
+            _postsReady = false;
+            if (mounted) _shield();
+            _retryPosts();
+          },
           // Anything that leaves the feed is sent straight back.
           onUrlChange: (change) {
             if (_isLink && _landed == null) return;
@@ -581,6 +660,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 _isAuth(path) ||
                 _settle(uri)) return;
             _notice('أُغلقت صفحة: $path');
+            if (_strict) {
+              unawaited(_restartPosts());
+              return;
+            }
             _web.loadRequest(Uri.parse(_start));
           },
           onPageFinished: (url) async {
@@ -601,10 +684,13 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               // Stays covered unless this really is the groups screen.
               if (!await _isGroupsScreen()) {
                 _notice('تعذر فتح منشورات المجموعات');
+                _retryPosts();
                 return;
               }
               await _run(kCleanPostsScript, _web);
               _postsReady = true;
+              _retries = 0;
+              _retry?.cancel();
             }
             _reveal(const Duration(milliseconds: 1200));
             await _enforce();
@@ -698,7 +784,12 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     if (state == AppLifecycleState.inactive) return;
     _background = state != AppLifecycleState.resumed;
     if (!_blocked) _syncSleep();
-    if (!_background) unawaited(_enforce());
+    if (_background) return;
+    if (_strict && !_postsReady) {
+      unawaited(_restartPosts());
+    } else {
+      unawaited(_enforce());
+    }
   }
 
   /// Runs on events only (address change, load end, resume), never on a timer.
@@ -732,6 +823,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _retry?.cancel();
+    _stallWatch?.cancel();
     _shieldTimer?.cancel();
     _pauseTimer?.cancel();
     if (_full) _restoreScreen();
@@ -1071,10 +1164,14 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   /// The saved groups and pages the parent allowed in kid mode: the only
   /// places the child can move to from here.
+  /// The posts screen offers the saved places too, whatever the switches say.
+  bool get _listed =>
+      _groupsAndPages || widget.url == kGroupsFeedUrl || widget.fromPosts;
+
   List<NamedFbLink> get _places => [
         // Groups and Facebook pages go together: either switch allows both.
-        if (_groupsAndPages) ...PrefController.getGroupLinks(),
-        if (_groupsAndPages) ...PrefController.getCustomPublicLinks(),
+        if (_listed) ...PrefController.getGroupLinks(),
+        if (_listed) ...PrefController.getCustomPublicLinks(),
       ].where((link) {
         final uri = Uri.tryParse(link.url);
         return uri != null &&
@@ -1184,10 +1281,36 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
       },
     );
     if (url == null || url == _start || !mounted) return;
-    await Navigator.of(context).pushReplacement(
-      MaterialPageRoute<void>(
-        settings: const RouteSettings(name: 'kid'),
-        builder: (_) => KidPage(url: url),
+    final fromPosts = widget.url == kGroupsFeedUrl;
+    final route = MaterialPageRoute<void>(
+      settings: const RouteSettings(name: 'kid'),
+      builder: (_) =>
+          KidPage(url: url, fromPosts: fromPosts || widget.fromPosts),
+    );
+    //the posts stay underneath, at the same place, for the way back
+    if (fromPosts) {
+      await Navigator.of(context).push(route);
+    } else {
+      await Navigator.of(context).pushReplacement(route);
+    }
+  }
+
+  /// Switched off in settings: the list of groups takes the screen again.
+  void _afterSettings() {
+    if (!mounted) return;
+    if (groupsOpenAsPosts) {
+      setState(() {});
+      //a retry that came due behind settings was skipped
+      if (!_postsReady) unawaited(_restartPosts());
+      return;
+    }
+    unawaited(
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const PublicLinksPage(groups: true, autoOpen: false),
+        ),
+        (_) => false,
       ),
     );
   }
@@ -1216,6 +1339,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         onWillPop: () async {
           if (_locked) {
             await _back();
+            return false;
+          }
+          //"back" starts the posts over and shows nothing else
+          if (_strict) {
+            await _restartPosts();
             return false;
           }
           // Only the lock button (with its password) leaves the kid feed.
@@ -1255,10 +1383,16 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               : null,
           // Shrinks, rather than being cut off, when the buttons take room.
           titleSpacing: 4,
-          title: const FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text('Facebook'),
-          ),
+          //with no way back, the title is the way into settings
+          title: _strict
+              ? SettingsGesture(
+                  onClosed: _afterSettings,
+                  child: const Text('Facebook'),
+                )
+              : const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Facebook'),
+                ),
           actions: [
             if (_playing) ...[
               BarButton(
@@ -1286,12 +1420,15 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
               BarButton(
                 tooltip: 'منشورات المجموعات',
                 icon: const Icon(Icons.dynamic_feed),
-                onPressed: () => openGroupsFeed(context),
+                onPressed: () => widget.fromPosts
+                    ? Navigator.of(context).pop()
+                    : openGroupsFeed(context),
               ),
             if (!_playing &&
                 _isLink &&
-                widget.url != kGroupsFeedUrl &&
-                _places.length > 1)
+                (widget.url == kGroupsFeedUrl || widget.fromPosts
+                    ? _places.isNotEmpty
+                    : _places.length > 1))
               BarButton(
                 tooltip: 'مجموعاتي وصفحاتي',
                 icon: const Icon(Icons.swap_horiz),

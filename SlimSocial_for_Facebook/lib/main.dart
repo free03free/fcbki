@@ -22,6 +22,7 @@ import 'package:slimsocial_for_facebook/utils/css.dart';
 import 'package:slimsocial_for_facebook/utils/telemetry.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
 import 'package:slimsocial_for_facebook/widgets/groups_auto_sync.dart';
+import 'package:slimsocial_for_facebook/screens/groups_feed.dart';
 
 late SharedPreferences sp;
 
@@ -102,6 +103,11 @@ Future<void> _startApp() async {
   // Subscribe to all events when app is started.
   _appLinks.uriLinkStream.listen((uri) {
     debugPrint("Received uri: $uri");
+    //the posts as the main screen: no outside link opens another page
+    if (PrefController.mainScreen() == 'groups' && groupsOpenAsPosts) {
+      showToast('الروابط الخارجية مقفلة مع صفحة المنشورات');
+      return;
+    }
     if (((sp.getBool('kid_public_links') ?? false) ||
             (sp.getBool('kid_groups') ?? false)) &&
         !(sp.getBool('kid_mode') ?? false)) {

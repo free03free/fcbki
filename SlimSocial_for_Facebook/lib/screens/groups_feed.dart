@@ -26,8 +26,7 @@ bool get groupsFeedEnabled =>
 Future<void> openGroupsFeed(BuildContext context, {bool instant = false}) {
   const settings = RouteSettings(name: 'kid');
   const page = KidPage(url: kGroupsFeedUrl);
-  return Navigator.of(context).push(
-    instant
+  final route = instant
         //without a transition the list never shows on the way to the posts
         ? PageRouteBuilder<void>(
             settings: settings,
@@ -35,8 +34,11 @@ Future<void> openGroupsFeed(BuildContext context, {bool instant = false}) {
             transitionDuration: Duration.zero,
             reverseTransitionDuration: Duration.zero,
           )
-        : MaterialPageRoute<void>(settings: settings, builder: (_) => page),
-  );
+        : MaterialPageRoute<void>(settings: settings, builder: (_) => page);
+  //as the "my groups" screen it keeps nothing behind it
+  return groupsOpenAsPosts
+      ? Navigator.of(context).pushAndRemoveUntil(route, (_) => false)
+      : Navigator.of(context).push(route);
 }
 
 /// The page opens on "your groups", so its "posts" tab is pressed for the
@@ -56,6 +58,33 @@ const kOpenPostsTabScript = r'''
     (label.closest('[role="tab"],[role="button"],a')||label).click();
   },500);
 })();
+''';
+
+/// How many looks in a row found "loading" on screen with nothing new arriving.
+/// The third one scrolls up a little and back, to make the page ask again.
+const kStallScript = r'''
+(function(){
+  var wait=Array.from(document.querySelectorAll('span,div')).find(function(e){
+    if(e.children.length || !/^(جار\s*التحميل|loading)[.…\s]*$/i.test(
+      e.textContent.replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]/g,'').trim())) return false;
+    var r=e.getBoundingClientRect();
+    return r.height>0 && r.bottom>0 && r.top<innerHeight;
+  });
+  if(!wait) return window.slimStall=0;
+  var sc=wait.parentElement;
+  while(sc && sc!==document.body && sc!==document.documentElement &&
+        !(sc.scrollHeight>sc.clientHeight+5 && /auto|scroll/.test(getComputedStyle(sc).overflowY))) sc=sc.parentElement;
+  if(!sc || sc===document.body || sc===document.documentElement) sc=document.scrollingElement;
+  var now=sc.scrollHeight+':'+document.querySelectorAll('[data-tracking-duration-id]').length;
+  if(now!==window.slimStallAt){window.slimStallAt=now; window.slimStall=0;}
+  window.slimStall=(window.slimStall||0)+1;
+  if(window.slimStall===3){
+    var top=sc.scrollTop;
+    sc.scrollTop=top-300;
+    setTimeout(function(){sc.scrollTop=top;},400);
+  }
+  return window.slimStall;
+})()
 ''';
 
 /// True when the home feed is showing: it has the same address as the posts
