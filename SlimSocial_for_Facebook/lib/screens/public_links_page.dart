@@ -17,6 +17,7 @@ import 'package:slimsocial_for_facebook/main.dart';
 import 'package:slimsocial_for_facebook/screens/home_page.dart';
 import 'package:slimsocial_for_facebook/screens/kid_page.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
+import 'package:slimsocial_for_facebook/widgets/groups_auto_sync.dart';
 
 /// Whether [url] is a Facebook host the feed's webview is allowed to
 /// navigate to, matching [onNavigationRequest]'s own allow-list
@@ -445,6 +446,22 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
     );
   }
 
+  /// Follows the automatic reading: redraws after a change, with a thin bar
+  /// while it runs.
+  Widget _synced(Widget Function() body) => !widget.groups
+      ? body()
+      : ListenableBuilder(
+          listenable: Listenable.merge(
+            [GroupsAutoSync.running, GroupsAutoSync.changes],
+          ),
+          builder: (_, __) => Column(
+            children: [
+              if (GroupsAutoSync.running.value) const LinearProgressIndicator(),
+              Expanded(child: body()),
+            ],
+          ),
+        );
+
   @override
   Widget build(BuildContext context) {
     // Read once here, not again for every row.
@@ -487,6 +504,13 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
               icon: Icon(_sorting ? Icons.check : Icons.swap_vert),
               onPressed: () => setState(() => _sorting = !_sorting),
             ),
+          if (widget.groups && (sp.getBool(kGroupsAutoSyncKey) ?? false))
+            IconButton(
+              tooltip: 'تحديث المجموعات الآن',
+              icon: const Icon(Icons.sync),
+              onPressed: () =>
+                  GroupsAutoSync.host.currentState?.start(manual: true),
+            ),
           if (!widget.manage && widget.groups && groupsFeedEnabled)
             IconButton(
               tooltip: 'منشورات المجموعات',
@@ -520,7 +544,9 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
               child: const Icon(Icons.add),
             )
           : null,
-      body: _customLinks.isEmpty
+      body: _synced(() {
+        final links = _customLinks;
+        return links.isEmpty
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(32),
@@ -541,7 +567,8 @@ class _PublicLinksPageState extends ConsumerState<PublicLinksPage> {
               padding: const EdgeInsets.only(top: 8, bottom: 88),
               itemCount: links.length,
               itemBuilder: (_, i) => _tile(i, links),
-            ),
+            );
+      }),
     );
   }
 }

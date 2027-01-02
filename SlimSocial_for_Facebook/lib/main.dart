@@ -21,6 +21,7 @@ import 'package:slimsocial_for_facebook/style/color_schemes.g.dart';
 import 'package:slimsocial_for_facebook/utils/css.dart';
 import 'package:slimsocial_for_facebook/utils/telemetry.dart';
 import 'package:slimsocial_for_facebook/utils/utils.dart';
+import 'package:slimsocial_for_facebook/widgets/groups_auto_sync.dart';
 
 late SharedPreferences sp;
 
@@ -245,6 +246,9 @@ class _SlimSocialAppState extends State<SlimSocialApp> {
       // original feed, or a named list of public links first (#SLIMSOCIAL-UI).
       home: (sp.getBool('kid_mode') ?? false) ? const KidPage() : mainScreen(),
       navigatorObservers: [KidGuard()],
+      //above every screen, so the lists can be read wherever the reader is
+      builder: (context, child) =>
+          GroupsAutoSync(key: GroupsAutoSync.host, child: child!),
       routes: {
         "/settings": (context) => const SettingsPage(),
       },

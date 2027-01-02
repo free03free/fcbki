@@ -9,10 +9,10 @@ import 'package:slimsocial_for_facebook/utils/utils.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 // Only the desktop layout lists the groups as ordinary links.
-const _kDesktopAgent =
+const kDesktopAgent =
     'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0';
 
-const _kCollect = r'''
+const kCollectPlaces = r'''
 (function(){
   var out=[], path=location.pathname;
   var groups=/^\/groups(\/|$)/.test(path), pages=/^\/pages(\/|$)/.test(path);
@@ -87,7 +87,7 @@ class _ImportGroupsPageState extends State<ImportGroupsPage> {
     super.initState();
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setUserAgent(_kDesktopAgent)
+      ..setUserAgent(kDesktopAgent)
       ..setNavigationDelegate(
         NavigationDelegate(
           onNavigationRequest: (r) => !r.isMainFrame ||
@@ -110,7 +110,7 @@ class _ImportGroupsPageState extends State<ImportGroupsPage> {
     if (_choosing) return;
     try {
       var data = jsonDecode(
-        '${await _web.runJavaScriptReturningResult(_kCollect)}',
+        '${await _web.runJavaScriptReturningResult(kCollectPlaces)}',
       );
       if (data is String) data = jsonDecode(data);
       for (final item in (data as List).cast<Map<String, dynamic>>()) {

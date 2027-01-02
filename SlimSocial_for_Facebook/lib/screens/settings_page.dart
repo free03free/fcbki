@@ -40,6 +40,7 @@ import 'package:slimsocial_for_facebook/widgets/pattern_pad.dart';
 import 'package:slimsocial_for_facebook/widgets/settings_cards.dart';
 import 'package:slimsocial_for_facebook/widgets/supporter_tile.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:slimsocial_for_facebook/widgets/groups_auto_sync.dart';
 
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
@@ -552,6 +553,50 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                     'تعمل حتى مع منع الصفحة الرئيسية',
                   ),
                 ),
+                SettingsTile.switchTile(
+                  onToggle: (value) {
+                    setState(() {
+                      sp.setBool(kGroupsAutoSyncKey, value);
+                      //switched on again: read now, deleted ones come back
+                      if (value) {
+                        sp
+                          ..remove(kGroupsSyncDoneKey)
+                          ..remove(kGroupsSyncSeenKey);
+                      }
+                    });
+                  },
+                  initialValue: sp.getBool(kGroupsAutoSyncKey) ?? false,
+                  leading: const Icon(Icons.sync),
+                  title: const Text('إضافة كل المجموعات والصفحات تلقائيًا'),
+                  description: const Text(
+                    'وتحذف ما غادرته أو ألغيت الإعجاب به، '
+                    'في الخلفية أثناء فتح التطبيق',
+                  ),
+                ),
+                if (sp.getBool(kGroupsAutoSyncKey) ?? false)
+                  SettingsTile.switchTile(
+                    onToggle: (value) {
+                      setState(() {
+                        sp.setBool(kGroupsSyncOnOpenKey, value);
+                      });
+                    },
+                    initialValue: sp.getBool(kGroupsSyncOnOpenKey) ?? false,
+                    leading: const Icon(Icons.bolt),
+                    title: const Text('إضافة فورية عند فتح التطبيق'),
+                    description: const Text(
+                      'يبحث مع كل فتح للتطبيق، إضافة إلى الوقت المحدد',
+                    ),
+                  ),
+                if (sp.getBool(kGroupsAutoSyncKey) ?? false)
+                  SettingsTile.navigation(
+                    onPressed: (context) async {
+                      await chooseGroupsSyncTiming(context);
+                      if (mounted) setState(() {});
+                    },
+                    leading: const Icon(Icons.schedule),
+                    title: const Text('وقت البحث التلقائي'),
+                    description: Text(groupsSyncTimingLabel()),
+                  ),
                 SettingsTile.switchTile(
                   onToggle: (value) {
                     setState(() {
