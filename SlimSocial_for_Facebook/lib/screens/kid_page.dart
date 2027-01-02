@@ -6,6 +6,7 @@ import 'package:slimsocial_for_facebook/screens/main_screen.dart';
 import 'package:slimsocial_for_facebook/screens/public_links_page.dart';
 import 'package:slimsocial_for_facebook/utils/link_icons.dart';
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:easy_localization/easy_localization.dart' hide TextDirection;
@@ -456,6 +457,15 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
 
   Timer? _retry;
   var _retries = 0;
+
+  /// Temporary: puts [kDomReportScript]'s answer on the clipboard.
+  Future<void> _copyReport() async {
+    var text = '${await _web.runJavaScriptReturningResult(kDomReportScript)}';
+    //Android hands a string back quoted
+    if (text.startsWith('"')) text = jsonDecode(text) as String;
+    await Clipboard.setData(ClipboardData(text: text));
+    showToast('نُسخ التقرير، ألصقه في المحادثة');
+  }
 
   /// Watches the posts screen for a "loading" that never ends.
   Timer? _stallWatch;
@@ -1482,6 +1492,12 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                   _shield();
                   await _web.loadRequest(Uri.parse(_start));
                 },
+              ),
+            if (widget.url == kGroupsFeedUrl && !_playing)
+              BarButton(
+                tooltip: 'نسخ تقرير الصفحة',
+                icon: const Icon(Icons.bug_report),
+                onPressed: _copyReport,
               ),
             BarButton(
               icon: const Icon(Icons.refresh),

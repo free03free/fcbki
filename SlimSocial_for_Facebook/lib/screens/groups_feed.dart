@@ -277,6 +277,38 @@ const kCleanPostsScript = '$kWatchScript' r'''
 })();
 ''';
 
+/// Temporary, to find out how the leftover "x" buttons and grey strips are
+/// built: describes the wordless things on screen. No post text is taken.
+const kDomReportScript = r'''
+(function(){
+  var seen=[], out=['v1 '+innerWidth+'x'+innerHeight+' clean='+!!window.slimCleanPosts+
+    ' vs='+document.querySelectorAll('[data-type="vscroller"]').length];
+  function one(e){
+    var r=e.getBoundingClientRect(), s=getComputedStyle(e), a=e.tagName.toLowerCase();
+    Array.from(e.attributes).forEach(function(t){
+      if(/^(class|role|type|data-)/.test(t.name)) a+=' '+t.name+'='+t.value.slice(0,24);
+      else if(t.name==='aria-label') a+=' label='+t.value.slice(0,16);
+    });
+    var raw=(e.textContent||'').trim();
+    if(raw.length<5) a+=' t='+Array.from(raw).map(function(c){return c.codePointAt(0).toString(16);}).join('.');
+    return a+' ['+Math.round(r.width)+'x'+Math.round(r.height)+'@'+Math.round(r.left)+','+Math.round(r.top)+']'+
+      ' n='+e.childElementCount+' bg='+s.backgroundColor.replace(/[rgba() ]/g,'')+
+      (s.backgroundImage!=='none'?' bgimg':'')+(s.position!=='static'?' '+s.position:'');
+  }
+  [20,innerWidth/2,innerWidth-70].forEach(function(x){
+    for(var y=8;y<innerHeight;y+=14){
+      var e=document.elementFromPoint(x,y);
+      if(!e || seen.indexOf(e)>=0 || /[A-Za-z\u0621-\u064A]/.test(e.textContent||'') || /^(IMG|VIDEO)$/.test(e.tagName) && e.offsetWidth>80) continue;
+      seen.push(e);
+      var chain=[one(e)];
+      for(var p=e.parentElement,i=0;p && p!==document.body && i<3;p=p.parentElement,i++) chain.push(one(p));
+      out.push(chain.join(' < '));
+    }
+  });
+  return out.join('\n').slice(0,7000);
+})()
+''';
+
 /// True only on the groups screen, known by its own tabs. Its "posts" tab has
 /// the address "/", the same as the home feed, so the address cannot tell.
 const kIsGroupsScreenScript = r'''
