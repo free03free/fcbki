@@ -215,9 +215,10 @@ const kCleanPostsScript = '$kWatchScript' r'''
   // The tall grey strip left between posts, holding nothing but an "x" or
   // nothing at all: shrunk to a thin divider.
   function strips(){
-    document.querySelectorAll('[data-type="vscroller"] div').forEach(function(e){
+    // Not every version of the page has a "vscroller", so all boxes are seen.
+    document.querySelectorAll('div').forEach(function(e){
       var h=e.offsetHeight;
-      if(h<30 || h>80 || e.offsetWidth<innerWidth*0.9) return;
+      if(h<30 || h>100 || e.offsetWidth<innerWidth*0.9) return;
       if(!/^[×✕✖.…⋯]*$/.test(clean(e.textContent))) return;
       if(e.querySelector('video,input,[role="progressbar"]')) return;
       // A line of icons alone has no words either, but it carries the mark.
@@ -228,6 +229,25 @@ const kCleanPostsScript = '$kWatchScript' r'''
       e.style.setProperty('overflow','hidden','important');
       Array.from(e.children).forEach(off);
       if(e.hasAttribute('data-actual-height')) e.setAttribute('data-actual-height','8');
+    });
+  }
+  // The "x" at a post's corner may be a bare icon, with no button or label for
+  // the search below to find it by: a small wordless thing at the far edge.
+  function crosses(){
+    var rtl=getComputedStyle(document.body).direction==='rtl' ||
+      /[\u0600-\u06FF]/.test((document.body.textContent||'').slice(0,2000));
+    document.querySelectorAll('div,span,i,img,[data-action-id]').forEach(function(e){
+      var raw=(e.textContent||'').trim();
+      // A glyph from an icon font, a cross, or a tappable box with no words.
+      var icon=!e.children.length && /^([×✕✖]|[\uE000-\uF8FF]|[\uDB80-\uDBFF][\uDC00-\uDFFF])+$/.test(raw);
+      if(!icon && !(e.hasAttribute('data-action-id') && !clean(raw).replace(/[×✕✖]/g,''))) return;
+      var r=e.getBoundingClientRect();
+      if(!r.width || r.width>60 || r.height>60) return;
+      if(rtl ? r.left>50 : r.right<innerWidth-50) return;
+      if(e.matches('video,input') || e.querySelector('video,input')) return;
+      if(e.closest('[data-slim-mark]')) return;
+      // Hidden from sight only: the line keeps its shape.
+      e.style.setProperty('visibility','hidden','important');
     });
   }
   function run(){
@@ -249,6 +269,7 @@ const kCleanPostsScript = '$kWatchScript' r'''
       if(/^(استكشاف|discover)$/i.test(t)) return row(e,70);
       if(/^(المجموعات|groups)$/i.test(t) && e.getBoundingClientRect().top<120) row(e,70);
     });
+    crosses();
     strips();
   }
   window.slimWatch(run,300);
