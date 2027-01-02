@@ -46,7 +46,7 @@ window.slimNoPlay=null);''';
 
 const _kKidScript = r'''
 window.slimKid=window.slimKid||(function(){
-  var raf, box, timer, viewing=false;
+  var raf, box, timer, viewing=false, pending=0, frame=0;
   function closers(){
     return Array.from(document.querySelectorAll('[aria-label]')).filter(function(e){
       return e.getClientRects().length && /^(رجوع|عودة|السابق|إغلاق|back|close)$/i.test(e.getAttribute('aria-label').trim());
@@ -80,7 +80,15 @@ window.slimKid=window.slimKid||(function(){
     // What the "+N" tile may open: a photo, or the post holding all of them.
     view:/^\/(photo(\.php)?(\/|$)|media\/|[^\/]+\/photos\/[^\/]+\/\d+|(story|permalink)\.php$|groups\/[^\/]+\/(posts|permalink)\/[^\/]+|[^\/]+\/posts\/[^\/]+)/,
     stop:stop,
-    drag:function(d,w,o){viewing=!!o; if(!locked()) scroller().scrollTop+=d*innerWidth/w;},
+    // Finger moves arrive in bursts: they are added up and applied once per
+    // drawn frame, so the page moves evenly.
+    drag:function(d,w,o){
+      viewing=!!o; pending+=d*innerWidth/w;
+      if(!frame) frame=requestAnimationFrame(function(){
+        var move=pending; pending=0; frame=0;
+        if(!locked()) scroller().scrollTop+=move;
+      });
+    },
     fling:function(v,w,o){
       stop(); viewing=!!o;
       var s=v*innerWidth/w, last=performance.now();
