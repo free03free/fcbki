@@ -596,6 +596,14 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     }
     _web = WebViewController()
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
+      ..addJavaScriptChannel(
+        kHomeSeenChannel,
+        onMessageReceived: (_) {
+          if (widget.url != kGroupsFeedUrl || !_postsReady || !mounted) return;
+          _notice('مُنع الخروج من شاشة المنشورات');
+          unawaited(_restartPosts());
+        },
+      )
       ..setUserAgent(PrefController.getUserAgent())
       ..setNavigationDelegate(
         NavigationDelegate(
@@ -688,7 +696,9 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
                 return;
               }
               await _run(kCleanPostsScript, _web);
+              //ready first, so the guard's message is not dropped
               _postsReady = true;
+              await _run(kHomeGuardScript, _web);
               _retries = 0;
               _retry?.cancel();
             }
@@ -1194,13 +1204,19 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       elevation: current ? 0 : 1.5,
-      color: current ? colors.primaryContainer : null,
+      //white on the tinted sheet; in the dark, a step lighter than it
+      color: current
+          ? colors.primaryContainer
+          : colors.brightness == Brightness.light
+              ? Colors.white
+              : colors.surfaceContainerHighest,
       clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(18),
+        //the outline also separates cards on a background of the same colour
         side: current
             ? BorderSide(color: colors.primary, width: 1.5)
-            : BorderSide.none,
+            : BorderSide(color: colors.outlineVariant),
       ),
       child: ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
@@ -1233,7 +1249,10 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
     final url = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: background('bg_groups'),
+      backgroundColor: background('bg_groups') ??
+          (Theme.of(context).brightness == Brightness.light
+              ? const Color(0xFFDFE4EE)
+              : Theme.of(context).colorScheme.surface),
       clipBehavior: Clip.antiAlias,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(26)),

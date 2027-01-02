@@ -99,6 +99,44 @@ const kIsHomeFeedScript = r'''
 })()
 ''';
 
+/// The page tells the app on this channel that the home feed appeared.
+const kHomeSeenChannel = 'slimHomeSeen';
+
+/// Blanks the page the moment the home feed's own boxes are put in it. An
+/// observer runs before the next frame is drawn, so the feed is never seen.
+/// The words must be the whole text, so a post that only starts with them
+/// does not count.
+const kHomeGuardScript = r'''
+(function(){
+  if(window.slimHomeGuard) return;
+  window.slimHomeGuard=true;
+  var re=/^(إنشاء قصة|create story|(بم|بماذا) تفكر(،? (يا )?[^ ]{1,20})?\s*[؟?]|what's on your mind(,? [^ ]{1,20})?\s*\?)$/i;
+  var path=location.pathname, tripped=false;
+  function home(e){
+    var a=e.getAttribute('aria-label') || (e.children.length?'':e.textContent);
+    if(!a || a.length>60) return false;
+    return re.test(a.replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').replace(/’/g,"'").trim()) &&
+      e.getClientRects().length>0;
+  }
+  function scan(n){
+    if(n.nodeType!==1) return false;
+    return home(n) || Array.prototype.some.call(n.querySelectorAll('[aria-label],span,div'),home);
+  }
+  new MutationObserver(function(list){
+    if(tripped) return;
+    var found=false;
+    // A change of address may only show what was already there.
+    if(location.pathname!==path){path=location.pathname; found=scan(document.body);}
+    for(var i=0;!found && i<list.length;i++)
+      found=Array.prototype.some.call(list[i].addedNodes,scan);
+    if(!found) return;
+    tripped=true;
+    document.documentElement.style.setProperty('visibility','hidden','important');
+    window.slimHomeSeen.postMessage('home');
+  }).observe(document.documentElement,{childList:true,subtree:true});
+})();
+''';
+
 /// The addresses of the groups screen and its tabs, not of any single group.
 bool isGroupsFeedPath(String path) =>
     RegExp(r'^/groups(/feed|/posts)?/?$').hasMatch(path);
