@@ -540,6 +540,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
               tiles: <SettingsTile>[
                 SettingsTile.switchTile(
                   onToggle: (value) {
+                    //like kid mode: its limits mean little without a lock
+                    if (value && !SettingsLock.isEnabled()) {
+                      showToast('عيّن رمز قفل الإعدادات أولاً');
+                      return;
+                    }
                     setState(() {
                       sp.setBool(kGroupsAsPostsKey, value);
                     });
@@ -550,7 +555,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
                   description: const Text(
                     'تفتح مجموعاتي على المنشورات مباشرة، '
                     'وزر الرجوع يعرض قائمة المجموعات. '
-                    'تعمل حتى مع منع الصفحة الرئيسية',
+                    'تعمل حتى مع منع الصفحة الرئيسية، وبقواعد وضع الطفل',
                   ),
                 ),
                 SettingsTile.switchTile(

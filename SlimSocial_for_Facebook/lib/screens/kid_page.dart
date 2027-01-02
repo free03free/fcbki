@@ -537,7 +537,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
         if ('$found' == 'true') {
           // Gives the pressed tab time to draw its posts.
           await Future<void>.delayed(const Duration(seconds: 1));
-          return true;
+          final list =
+              await _web.runJavaScriptReturningResult(kIsGroupsListScript);
+          if ('$list' != 'true') return true;
+          // Still on the list of groups: never shown, the tab is pressed again.
+          await _run(kPressPostsTabScript, _web);
         }
       } catch (_) {
         // The page is still changing: ask again.
@@ -684,6 +688,8 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
             if (!_noVideo) {
               await _run('$kInlineVideoScript;window.slimVideo.strict();', _web);
             }
+            final mark = widget.url == kGroupsFeedUrl ? postsMarkScript() : null;
+            if (mark != null) await _run(mark, _web);
             await _applyFilters(_web);
             // Checked once per load: coming back from a photo must not
             // press the tab or check the screen again.
@@ -716,11 +722,14 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   }
 
   /// In kid mode videos stay off unless the parent turns them on. The posts
-  /// screen opened outside kid mode is the reader's own, so they play there.
-  /// "Hide videos" still wins everywhere.
+  /// opened by their button outside kid mode are the reader's own, so they play
+  /// there; as the "my groups" screen they follow kid mode's rule. "Hide
+  /// videos" still wins everywhere.
   bool get _noVideo {
     if (videosBlocked()) return true;
-    if (widget.url == kGroupsFeedUrl && !(sp.getBool('kid_mode') ?? false)) {
+    if (widget.url == kGroupsFeedUrl &&
+        !groupsOpenAsPosts &&
+        !(sp.getBool('kid_mode') ?? false)) {
       return false;
     }
     return !(sp.getBool('kid_video') ?? false);
@@ -1318,9 +1327,12 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
   void _afterSettings() {
     if (!mounted) return;
     if (groupsOpenAsPosts) {
-      setState(() {});
-      //a retry that came due behind settings was skipped
-      if (!_postsReady) unawaited(_restartPosts());
+      final platform = _web.platform;
+      if (platform is AndroidWebViewController) {
+        platform.setMediaPlaybackRequiresUserGesture(_noVideo);
+      }
+      //loaded again, so whatever was changed in settings applies at once
+      unawaited(_restartPosts());
       return;
     }
     unawaited(
@@ -1406,11 +1418,11 @@ class _KidPageState extends State<KidPage> with WidgetsBindingObserver {
           title: _strict
               ? SettingsGesture(
                   onClosed: _afterSettings,
-                  child: const Text('Facebook'),
+                  child: Text(isHidden('title') ? '' : 'Facebook'),
                 )
-              : const FittedBox(
+              : FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('Facebook'),
+                  child: Text(isHidden('title') ? '' : 'Facebook'),
                 ),
           actions: [
             if (_playing) ...[

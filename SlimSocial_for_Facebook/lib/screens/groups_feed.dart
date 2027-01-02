@@ -60,6 +60,30 @@ const kOpenPostsTabScript = r'''
 })();
 ''';
 
+/// True while the "your groups" list is showing in place of the posts, known
+/// by its headings. It passes for the groups screen, as it has the same tabs.
+const kIsGroupsListScript = r'''
+(function(){
+  var re=/^(الأكثر زيارة|إنشاء مجموعة|المجموعات التي انضممت إليها|most visited|create (a |new )?group|groups you've joined)$/i;
+  return Array.from(document.querySelectorAll('span,div,h2,h3')).some(function(e){
+    return !e.children.length && e.textContent.length<50 &&
+      re.test(e.textContent.replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').replace(/’/g,"'").trim()) &&
+      e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
+  });
+})()
+''';
+
+/// Presses the "posts" tab once more, for a first press that did not take.
+const kPressPostsTabScript = r'''
+(function(){
+  var label=Array.from(document.querySelectorAll('span,div')).find(function(e){
+    return !e.children.length && /^(المنشورات|posts)$/i.test(
+      e.textContent.replace(/[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').trim());
+  });
+  if(label) (label.closest('[role="tab"],[role="button"],a')||label).click();
+})();
+''';
+
 /// How many looks in a row found "loading" on screen with nothing new arriving.
 /// The third one scrolls up a little and back, to make the page ask again.
 const kStallScript = r'''
@@ -122,6 +146,24 @@ const kHomeGuardScript = r'''
     if(n.nodeType!==1) return false;
     return home(n) || Array.prototype.some.call(n.querySelectorAll('[aria-label],span,div'),home);
   }
+  function trip(){
+    if(tripped) return;
+    tripped=true;
+    document.documentElement.style.setProperty('visibility','hidden','important');
+    window.slimHomeSeen.postMessage('home');
+  }
+  // The groups list may be kept in the page and only shown again, which adds
+  // nothing: it is looked for twice a second as well.
+  var list=/^(الأكثر زيارة|إنشاء مجموعة|المجموعات التي انضممت إليها|most visited|create (a |new )?group|groups you've joined)$/i;
+  setInterval(function(){
+    if(tripped || window.slimViewing) return;
+    var shown=Array.prototype.some.call(document.querySelectorAll('span,h2,h3,div:empty,div'),function(e){
+      return !e.children.length && e.textContent.length<50 &&
+        list.test(e.textContent.replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]/g,'').replace(/’/g,"'").trim()) &&
+        e.getClientRects().length>0 && getComputedStyle(e).visibility!=='hidden';
+    });
+    if(shown) trip();
+  },500);
   new MutationObserver(function(list){
     if(tripped) return;
     var found=false;
@@ -129,10 +171,7 @@ const kHomeGuardScript = r'''
     if(location.pathname!==path){path=location.pathname; found=scan(document.body);}
     for(var i=0;!found && i<list.length;i++)
       found=Array.prototype.some.call(list[i].addedNodes,scan);
-    if(!found) return;
-    tripped=true;
-    document.documentElement.style.setProperty('visibility','hidden','important');
-    window.slimHomeSeen.postMessage('home');
+    if(found) trip();
   }).observe(document.documentElement,{childList:true,subtree:true});
 })();
 ''';
@@ -151,12 +190,24 @@ const kCleanPostsScript = '$kWatchScript' r'''
     return (s||'').replace(/[\u064B-\u065F\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069\uE000-\uF8FF]|[\uDB80-\uDBFF][\uDC00-\uDFFF]/g,'').trim();
   }
   function off(n){n.style.setProperty('display','none','important');}
+  var look=window.slimPostsMark;
+  if(look){
+    var style=document.createElement('style');
+    style.textContent='[data-slim-mark]{visibility:hidden!important;position:relative!important}'+
+      '[data-slim-mark] *{visibility:hidden!important}'+
+      '[data-slim-mark]::after{content:attr(data-slim-mark);visibility:visible;position:absolute;left:0;top:0;right:0;bottom:0;'+
+      'display:flex;align-items:center;justify-content:center;font:bold 22px sans-serif;overflow:hidden;white-space:nowrap;'+
+      'color:'+look.ink+';background:'+look.back+'}';
+    (document.head||document.documentElement).appendChild(style);
+  }
   // The line holding [e], never a post or the list itself.
-  function row(e,max){
+  function row(e,max,marked){
     while(e.parentElement && e.parentElement!==document.body &&
           e.parentElement.getAttribute('data-type')!=='vscroller' &&
           e.parentElement.offsetHeight<=max) e=e.parentElement;
-    off(e);
+    // The mark keeps the line's place, so it needs a line tall enough.
+    if(marked && look && e.offsetHeight>=24) e.setAttribute('data-slim-mark',look.text);
+    else off(e);
   }
   var react=/^(أعجبني|إعجاب|تعليق|التعليق|مشاركة|like|comment|share)($|[ ,،.])/i;
   var count=/^[0-9٠-٩.,٫]+\s*(ألف|مليون|K|M)?\s*(تعليق|تعليقا|تعليقات|مشاركة|مشاركات|comments?|shares?)$/i;
@@ -169,6 +220,8 @@ const kCleanPostsScript = '$kWatchScript' r'''
       if(h<30 || h>80 || e.offsetWidth<innerWidth*0.9) return;
       if(!/^[×✕✖.…⋯]*$/.test(clean(e.textContent))) return;
       if(e.querySelector('video,input,[role="progressbar"]')) return;
+      // A line of icons alone has no words either, but it carries the mark.
+      if(e.closest('[data-slim-mark]') || e.querySelector('[data-slim-mark]')) return;
       if(Array.from(e.querySelectorAll('img')).some(function(i){return i.offsetWidth>40;})) return;
       ['height','min-height','max-height'].forEach(function(k){e.style.setProperty(k,'8px','important');});
       e.style.setProperty('padding','0','important');
@@ -183,7 +236,7 @@ const kCleanPostsScript = '$kWatchScript' r'''
     document.querySelectorAll('[role="button"],button,[aria-label]').forEach(function(e){
       if(!e.offsetParent) return;
       var a=clean(e.getAttribute('aria-label'));
-      if(react.test(a) && e.offsetHeight<=70) return row(e,70);
+      if(react.test(a) && e.offsetHeight<=70) return row(e,70,true);
       if(e.offsetWidth>130 || e.offsetHeight>60 || e.querySelector('img,video')) return;
       var t=clean(e.textContent);
       // A small button holding only an icon.

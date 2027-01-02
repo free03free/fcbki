@@ -103,6 +103,8 @@ $kWatchScript
     document.querySelectorAll('[aria-label]').forEach(function(e){
       var a=e.getAttribute('aria-label').trim().toLowerCase();
       on.forEach(function(k){
+        // The posts screen's mark needs the buttons' line; it hides them.
+        if(window.slimPostsMark && (k==='likes'||k==='comments'||k==='share')) return;
         (words[k]||[]).forEach(function(w){
           if(a===w||a.indexOf(w+' ')===0||a.indexOf(w+',')===0||a.indexOf(w+'،')===0)
             e.style.setProperty('display','none','important');

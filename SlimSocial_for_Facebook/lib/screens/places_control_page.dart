@@ -56,6 +56,21 @@ const _items = {
 
 bool _hidden(String key) => sp.getBool('gp_$key') ?? false;
 
+/// The mark's words and colours, as the page's scripts read them.
+String _markLook() => jsonEncode({
+      'text': _markText(),
+      'ink': _css(_kMarkInk, 0x59, '#355ca838'),
+      'back': _css(_kMarkBack, 0xFF, 'transparent'),
+    });
+
+/// Asks the posts screen to put the mark where each post's buttons were. Set
+/// before the other scripts, so they leave those buttons' line in place.
+/// Null when the mark is off.
+String? postsMarkScript() =>
+    _hidden('comment') && (sp.getBool(kCommentMarkKey) ?? false)
+        ? 'window.slimPostsMark=${_markLook()};'
+        : null;
+
 /// Null when nothing is switched off. Acts on groups and pages, not the feed.
 String? placesScript() {
   final on = _items.keys.where(_hidden).toList();
@@ -154,6 +169,7 @@ $kWatchScript
          e.closest('div[data-tracking-duration-id],div[role="article"]')) return;
       on.forEach(function(k){
         if(!words[k] || !words[k].test(s)) return;
+        if(k==='react' && window.slimPostsMark) return;
         var n=k==='composer'||k==='comment'?row(e,90):control(e,70);
         if(!n) return;
         // The mark keeps the box's place, so it needs a box tall enough.
@@ -164,11 +180,7 @@ $kWatchScript
   }
   window.slimWatch(run,300);
   run();
-})(${jsonEncode(on)},${sp.getBool(kCommentMarkKey) ?? false},${jsonEncode({
-        'text': _markText(),
-        'ink': _css(_kMarkInk, 0x59, '#355ca838'),
-        'back': _css(_kMarkBack, 0xFF, 'transparent'),
-      })});
+})(${jsonEncode(on)},${sp.getBool(kCommentMarkKey) ?? false},${_markLook()});
 ''';
 }
 
